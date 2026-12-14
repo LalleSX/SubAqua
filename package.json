@@ -10,12 +10,11 @@
     "playtest": "node tests/playtest.mjs"
   },
   "dependencies": {
-    "@fontsource/barlow-semi-condensed": "^5.2.0",
-    "@fontsource/ibm-plex-mono": "^5.2.0",
-    "@fontsource/orbitron": "^5.2.0",
-    "lucide": "^0.577.0"
+
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "playwright": "^1.65.2",
     "playwright-core": "1.65.2",
     "typescript": "^6.0.3",
     "vite": "^8.4.1"
