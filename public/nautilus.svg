@@ -1,0 +1,18 @@
+<svg viewBox="0 0 360 78" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="hull" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop stop-color="#214553"/><stop offset=".35" stop-color="#58828c"/><stop offset="1" stop-color="#102831"/>
+    </linearGradient>
+    <pattern id="grid" width="7" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 0H7V4" stroke="#91cbcc" fill="none" stroke-width=".7"/>
+    </pattern>
+    <path id="shell" d="M19 48L85 37Q100 34 139 33H311C362 33 368 65 311 68H119Q80 66 19 53Z"/>
+  </defs>
+  <g stroke="#90c0c6" stroke-width="1.6" fill="url(#hull)" stroke-linejoin="round">
+    <path d="M43 47 30 23h18l18 22v11L51 71H36l7-21M17 51l-6-10h6l4 9-5 12h-5z"/>
+    <path d="M220 33v-7l13-10h30v18zM247 16V6h6M258 16V2m-19 14V9h-3M217 22h48v3h-48z"/>
+    <use href="#shell"/><use href="#shell" fill="url(#grid)"/>
+    <path d="M40 43h10v14H40zM83 51h270M99 38q-8 12 0 26M208 34q-10 15 0 33M313 34q26 16 0 33M221 34q-10 15 0 33M270 34q-10 15 0 33M140 34q-8 15 0 33M130 34q-8 15 0 33" fill="none"/>
+    <path d="M122 42h74m42 0h62M111 59h182" stroke-dasharray="4 4" stroke-width="3"/>
+  </g>
+</svg>

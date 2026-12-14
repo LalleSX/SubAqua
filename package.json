@@ -1,0 +1,23 @@
+{
+  "name": "subaqua",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs",
+    "playtest": "node tests/playtest.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow-semi-condensed": "^5.2.0",
+    "@fontsource/ibm-plex-mono": "^5.2.0",
+    "@fontsource/orbitron": "^5.2.0",
+    "lucide": "^0.577.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1"
+  }
+}
