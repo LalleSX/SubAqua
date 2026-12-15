@@ -1,0 +1,83 @@
+uniform sampler2D tide;
+uniform float time;
+uniform vec3 sun;
+uniform vec3 hull;
+uniform vec3 forward;
+uniform vec3 rightWing;
+uniform float lamps;
+uniform vec3 pulse;
+uniform float radius;
+uniform sampler2D shadow;
+uniform mat4 sunlight;
+uniform mat4 viewRay;
+uniform float shadowTexel;
+uniform float chorus;
+uniform vec3 beacon;
+
+vec3 rayAt(vec2 uv) { return normalize((viewRay * vec4(uv * 2. - 1., 1., 1.)).xyz); }
+float noise(vec2 p) { return texture(tide,p).r; }
+float luma(vec3 c) { return dot(c, vec3(.24,.63,.13)); }
+float shallow(float y) { return smoothstep(-85., -9., y); }
+vec2 seaUV(vec3 p) { return p.xz - p.y * (sun.xz/sun.y); }
+float caustics(vec2 uv) {
+  vec2 p = uv * .078;
+  vec2 offset = texture(tide,p * .65 + time * .004).gb - .5;
+  float c = texture(tide,p + offset * .058 + vec2(.021,-.013)*time).a;
+  float d = texture(tide,p.yx * 1.28 - offset * .044 - vec2(.014,.019)*time).a;
+  return (c * .66 + d * .45) * (.44 + .90 * noise(uv * .032 - time*.006));
+}
+float inSun(vec3 pos) {
+  vec3 proj = (sunlight * vec4(pos,1.)).xyz * .5 + .5;
+  vec2 edge = abs(proj.xy-.5);
+  if (max(edge.x,edge.y) > .495) return 1.;
+  return step(proj.z-.0004, texture(shadow,proj.xy).x);
+}
+float softShadow(vec3 pos, vec3 n) {
+  vec3 proj = (sunlight * vec4(pos + n * .075,1.)).xyz * .5 + .5;
+  vec2 edge = abs(proj.xy-.5);
+  if (max(edge.x,edge.y) > .495) return 1.;
+  float lit = 0.;
+  float bias = .00018 + .00036 * (1.-max(0.,dot(n,sun)));
+  vec2 s = proj.xy / shadowTexel - .5;
+  vec2 f = fract(s);
+  for(int x = -1; x <= 2; x++) for(int y = -1; y <= 2; y++) {
+    vec2 k = vec2(float(x),float(y));
+    vec2 w = min(vec2(1.), 2.-abs(f-k));
+    lit += w.x*w.y * step(proj.z-bias,texture(shadow,(floor(s)+.5+k)*shadowTexel).x);
+  }
+  return lit/9.;
+}
+vec3 waterColor(vec3 ray) {
+  float depth = -cameraPosition.y;
+  float up = smoothstep(-.72,.62,ray.y);
+  float glare = pow(max(0.,dot(ray,sun)),4.);
+  vec3 blue = mix(vec3(.012,.115,.230), vec3(.015,.665,.786), pow(up,1.35));
+  blue += vec3(.045,.23,.21) * glare;
+  vec3 deep = mix(vec3(.008,.025,.089),vec3(.043,.16,.34),up);
+  vec3 abyss = mix(vec3(.014,.010,.052), vec3(.048,.076,.197),up);
+  return mix(mix(blue, deep, smoothstep(13.,63.,depth)), abyss, smoothstep(62.,104.,depth));
+}
+vec3 waterFog(vec3 color, vec3 pos) {
+  vec3 path = pos - cameraPosition;
+  float d = length(path);
+  float depth = smoothstep(30.,95., -pos.y);
+  float t = max(0.,d-4.) * (.017 + .0013 * min(d,28.)) * (1.-depth*.26);
+  vec3 trans = exp(-t * vec3(1.35,.96,.89));
+  vec3 fog = waterColor(path/max(.01,d));
+  return mix(fog, color, trans);
+}
+float lampCone(vec3 v, float dist, float axis) {
+  vec3 side = v - forward * dist;
+  vec3 s = rightWing * (.99 + dist*.055);
+  vec3 offset = side + cross(rightWing, forward) * (.05 + dist*.145);
+  float w = .24 + dist*.22;
+  float a = length(offset - s) / w;
+  float b = length(offset + s) / w;
+  return (exp(-a*a*1.6)+exp(-b*b*1.6)) * smoothstep(1.2,2.,dist) * (1. - smoothstep(6.,axis,dist));
+}
+float lampLight(vec3 p) {
+  vec3 v = p-hull;
+  float d = dot(v, forward);
+  if (d<1.2 || d>28. || lamps<.01) return 0.;
+  return lamps * lampCone(v,d,28.);
+}

@@ -1,0 +1,226 @@
+import { Vector3, type PerspectiveCamera } from 'three'
+import { bearing, type Sighting, sites, zone, PING_RANGE, SITE_RANGE, species } from '../world/chart.ts'
+import { clamp, DEG, heading, TAU, wrapAngle } from '../world/math.ts'
+import type { Pilot } from '../world/navigation.ts'
+import type { Kestrel } from '../render/kestrel.ts'
+import type { Discovery, Survey } from '../survey.ts'
+import './hud.css'
+
+const aqua = '#70ffe8', gold = '#ffdb72'
+export const byId = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T
+function label(el:HTMLElement,value:string) {
+  if(el.textContent!==value) el.textContent=value
+}
+const directions = ['N','NE','E','SE','S','SW','W','NW']
+
+function compass(ctx: CanvasRenderingContext2D, angle: number, target?: number) {
+  const width=ctx.canvas.offsetWidth, height=ctx.canvas.offsetHeight
+  const factor=width>300?3.28:2.59
+  const h=angle/DEG
+  ctx.setTransform(ctx.canvas.width/width,0,0,ctx.canvas.height/height,ctx.canvas.width*.5,0)
+  ctx.clearRect(-width*.5,0,width,height)
+  ctx.textAlign='center'
+  ctx.textBaseline='middle'
+  const first=Math.floor(h/5)*5-75
+  for(let i=first;i<=first+150;i+=5) {
+    const x=(i-h)*factor
+    const major=i%15===0, dir=i%45===0
+    const strong=Math.abs(x)<20
+    const value=(i+720)%360
+    ctx.globalAlpha=clamp((width*.5-Math.abs(x))/(width*.19))
+    ctx.fillStyle=dir?'#fff':major?'#e7f8ff':'#ddf8ffbb'
+    if(major) {
+      ctx.font=dir?'700 '+(strong?17:14)+'px "Space Grotesk",sans-serif':'500 11px "Plex Mono",monospace'
+      ctx.fillText(dir?directions[value/45]:String(value),x,12)
+    }
+    ctx.fillRect(x-(dir?.9:.55),26,dir?1.8:1.1,dir?11:major?8:4)
+  }
+  ctx.globalAlpha=1
+  ctx.fillStyle=aqua
+  ctx.beginPath()
+  ctx.moveTo(0,39);ctx.lineTo(-4.5,46);ctx.lineTo(4.5,46);ctx.fill()
+  if (target!==undefined) {
+    const x=wrapAngle(target-angle)/DEG*factor
+    if(Math.abs(x)>14&&Math.abs(x)<width*.48) {
+      ctx.save()
+      ctx.translate(x,39);ctx.rotate(Math.PI*.25)
+      ctx.fillStyle=gold
+      ctx.fillRect(-3,-3,6,6)
+      ctx.restore()
+    }
+  }
+}
+
+function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:number,animals:Sighting[],t:number) {
+  const size=ctx.canvas.width
+  const rad=size*.425
+  ctx.setTransform(1,0,0,1,size/2,size/2)
+  ctx.clearRect(-size*.5,-size*.5,size,size)
+  const circle=(r:number,stroke:string,line=1.6)=>{
+    ctx.beginPath();ctx.arc(0,0,r,0,TAU)
+    ctx.lineWidth=line
+    ctx.strokeStyle=stroke
+    ctx.stroke()
+  }
+  circle(rad+13,'#c7ffff60',1.8)
+  circle(rad,'#6dfbe670',2)
+  circle(rad*.68,'#b1fffe3f')
+  circle(rad*.34,'#b1fffe3f')
+  ctx.fillStyle='#bcffff25'
+  ctx.fillRect(-rad,0,rad*2,1.5)
+  ctx.fillRect(0,-rad,1.5,rad*2)
+  for(let k=0;k<72;k++) {
+    ctx.save()
+    ctx.rotate(k*TAU/72-yaw)
+    ctx.fillStyle=k%9===0?'#d6fffcdb':'#ccffff68'
+    ctx.fillRect(-1,-rad-10,2,k%9===0?13:6)
+    ctx.restore()
+  }
+  ctx.save()
+  ctx.rotate(-yaw)
+  ctx.translate(0,-rad+21)
+  ctx.rotate(yaw)
+  ctx.fillStyle='#f8feff'
+  ctx.font='700 25px "Space Grotesk",sans-serif'
+  ctx.textAlign='center';ctx.textBaseline='middle'
+  ctx.fillText('N',0,0)
+  ctx.restore()
+  const sweep=t*.82
+  const grad=ctx.createConicGradient(sweep,0,0)
+  grad.addColorStop(0,'#2dffe800')
+  grad.addColorStop(.775,'#32ffe500')
+  grad.addColorStop(1,'#52ffe855')
+  ctx.fillStyle=grad
+  ctx.beginPath();ctx.arc(0,0,rad,0,TAU);ctx.fill()
+  ctx.lineWidth=2;ctx.strokeStyle='#83ffdf99'
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(rad*Math.cos(sweep),rad*Math.sin(sweep));ctx.stroke()
+  const unit=rad/PING_RANGE
+  const plot=(p:Vector3)=>{
+    const x=p.x-pilot.position.x,z=p.z-pilot.position.z
+    return [(x*Math.cos(yaw)+z*Math.sin(yaw))*unit,(z*Math.cos(yaw)-x*Math.sin(yaw))*unit]
+  }
+  ctx.save()
+  ctx.beginPath();ctx.arc(0,0,rad,0,TAU);ctx.clip()
+  if(survey.radius>0){
+    ctx.save()
+    const [x,y]=plot(survey.origin)
+    ctx.translate(x,y)
+    circle(survey.radius*unit,aqua,4)
+    ctx.restore()
+  }
+  for(const a of animals){
+    const [x,y]=plot(a.position)
+    if(x*x+y*y>rad*rad || x*x+y*y<24**2) continue
+    const echo=survey.expanded&&survey.elapsed*38>survey.origin.distanceTo(a.position)
+    ctx.fillStyle=survey.animals.has(a.id)?'#91ebe56b':echo?'#d3fffb':'#67ffe5ba'
+    ctx.beginPath();ctx.arc(x,y,echo?4.7:3.1,0,TAU);ctx.fill()
+  }
+  for(const s of sites){
+    const [x,y]=plot(s.position)
+    const length=Math.hypot(x,y)
+    const active=survey.target===s.id,known=survey.found.has(s.id)
+    if(length>rad && !active) continue
+    const f=Math.min(1,(rad-7)/Math.max(1,length))
+    ctx.save()
+    ctx.translate(x*f,y*f);ctx.rotate(Math.PI*.25)
+    ctx.lineWidth=active?3.6:2.6
+    ctx.strokeStyle=known?aqua:active?gold:'#f0fbffb0'
+    ctx.strokeRect(-7,-7,14,14)
+    if(active) {
+      ctx.fillStyle=known?aqua:gold
+      ctx.fillRect(-4,-4,8,8)
+    }
+    ctx.restore()
+  }
+  ctx.restore()
+  ctx.fillStyle='#f1ffff'
+  ctx.beginPath();ctx.moveTo(0,-19);ctx.lineTo(13,13);ctx.lineTo(0,7);ctx.lineTo(-13,13);ctx.closePath();ctx.fill()
+  if(survey.charge<1) {
+    ctx.beginPath();ctx.arc(0,0,rad+13,-Math.PI*.5,TAU*survey.charge-Math.PI*.5)
+    ctx.strokeStyle=aqua;ctx.lineWidth=5;ctx.stroke()
+  }
+}
+
+const projected=new Vector3()
+export class Instruments {
+  root=byId('hud')
+  private compass=byId<HTMLCanvasElement>('compass').getContext('2d')!
+  private radar=byId<HTMLCanvasElement>('radar').getContext('2d')!
+  private toast=byId('toast')
+  private noticeUntil=0
+  private lastTick=-1
+  private keycaps=Array.from(document.querySelectorAll('.hotkeys kbd'))
+  private marker=byId('waypoint')
+  private prompt=byId('prompt')
+  private range=byId('range')
+  private target=byId('target')
+  show(title:string,detail='',duration=3.1) {
+    const heading=document.createElement('b')
+    heading.textContent=title
+    this.toast.replaceChildren(heading,detail)
+    this.toast.classList.add('active')
+    this.noticeUntil=performance.now()+duration*1000
+  }
+  audio(on:boolean) {
+    document.getElementById('speaker')!.setAttribute('href',on?'#i-sound':'#i-mute')
+    document.querySelector('[data-action="sound"]')!.setAttribute('aria-pressed',String(on))
+  }
+  discovery(result:Discovery,survey:Survey) {
+    const site=sites.find(s=>s.id===result.site)
+    const names=result.animals.map(id=>species[id].name)
+    const tally=survey.found.size+' / '+sites.length+' sites'
+    if(result.complete) this.show('Survey complete','All eight sites are singing together.',6)
+    else if(site) this.show(site.name+' surveyed',tally+(names.length?' · '+names.length+' new species':''),4)
+    else if(names.length) this.show(names.length===1?'New species':names.length+' new species',names.join(' · '),4)
+    else if(survey.next) this.show(survey.next.name,Math.round(survey.next.position.distanceTo(survey.origin))+' m away · Scan within '+SITE_RANGE+' m')
+    else this.show('Sonar clear','No new contacts in scan range')
+    if(names.length||site) byId('new').hidden=false
+  }
+
+  update(pilot:Pilot,sub:Kestrel,survey:Survey,camera:PerspectiveCamera,animals:Sighting[],time:number,keys:Set<string>){
+    if(this.root.hidden)return
+    if(this.toast.classList.contains('active') && performance.now()>this.noticeUntil) this.toast.classList.remove('active')
+    const p=pilot.position
+    const next=survey.next
+    const near=survey.nearest(p)
+    const scannable=near && near.position.distanceToSquared(p)<=SITE_RANGE**2
+    const target=scannable?near:next
+    const yaw=sub.viewHeading
+    const inRange=!!(scannable && survey.charge===1)
+    this.prompt.hidden=!inRange
+    if(inRange) label(this.prompt.querySelector('span')!, 'Scan '+near!.name)
+    this.marker.hidden=!target || !!scannable
+    if(target && !this.marker.hidden){
+      projected.copy(target.position).project(camera)
+      const w=innerWidth,h=innerHeight
+      const range=p.distanceTo(target.position), dz=target.position.y-p.y
+      const px=projected.x,py=-projected.y
+      const rear=projected.z>1||projected.z< -1
+      const off=rear || Math.abs(px)>.86 || py<-.67 || py>.65 || (Math.abs(px)>.62 && py>.43)
+      let x=px,y=py
+      if(off) {
+        const angle=wrapAngle(bearing(p,target.position)-yaw)
+        x=rear?(angle<0?-.86:.86):clamp(px,-.86,.86)
+        y=rear?clamp(-dz/range*.72,-.55,.55):clamp(py,-.64,.52)
+        if(Math.abs(x)>.62) y=Math.min(.35,y)
+        this.marker.style.setProperty('--angle',Math.atan2(rear?y:py-y,rear?x:px-x)+'rad')
+      }
+      this.marker.classList.toggle('off',off)
+      this.marker.classList.toggle('visited',survey.found.has(target.id))
+      this.marker.style.transform='translate3d('+Math.round((1+x)*w*.5)+'px,'+Math.round((1+y)*h*.5)+'px,0)'
+      label(this.target,target.name)
+      label(this.range,(Math.abs(dz)>8?(dz>0?'↑ ':'↓ '):'')+Math.round(range)+' m')
+    }
+    if(time-this.lastTick<1/30) return
+    this.lastTick=time
+    for(const k of this.keycaps) k.classList.toggle('on',keys.has('Key'+k.textContent))
+    byId('reticle').hidden=!sub.firstPerson
+    byId('boundary').hidden=!pilot.atEdge
+    label(byId('region'),zone(p.x,p.z,p.y))
+    label(byId('depth'),(-p.y).toFixed(1))
+    label(byId('speed'),pilot.speed.toFixed(1))
+    compass(this.compass,yaw,target?bearing(p,target.position):undefined)
+    this.compass.canvas.setAttribute('aria-label','Heading '+heading(yaw)+' degrees')
+    radar(this.radar,pilot,survey,yaw,animals,time)
+  }
+}

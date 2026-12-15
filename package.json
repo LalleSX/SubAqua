@@ -7,14 +7,18 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
-    "playtest": "node tests/playtest.mjs"
+    "playtest": "node tests/course.mjs"
   },
   "dependencies": {
-
+    "@fontsource-variable/orbitron": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "three": "^0.187.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
-    "playwright": "^1.65.2",
+    "@playwright/test": "1.65.2",
+    "@types/three": "^0.187.0",
+    "playwright": "1.65.2",
     "playwright-core": "1.65.2",
     "typescript": "^6.0.3",
     "vite": "^8.4.1"

@@ -1,0 +1,16 @@
+import type { Species } from '../world/chart.ts'
+
+/** Ink silhouettes for the marine-life index. */
+const silhouettes: Record<Species,string> = {
+  manta: '<path d="M56 39Q34 34 8 20q10 31 44 37l9 23 9-23q35-8 43-37-22 12-47 19c4-5 5-11 0-15l-3 7h-5l-3-7q-6 7 1 15Z"/><path d="M60 46v42" fill="none" stroke="currentColor" stroke-width="2"/>',
+  whale: '<path d="M9 49Q8 31 44 31q31 0 52 12l9-10q-2-10 11-16-2 14-7 18 2 4 2 12l-14 3-34 7q-6 11-24 13l5-12Q12 63 9 49Z"/>',
+  turtle: '<path d="M42 37Q8 25 6 55l27-7q1 10 13 19L33 79q11 6 22-4l5 4 5-4q12 11 22 4L74 67q12-9 13-19l27 7q0-30-36-18-3-4-10-6 4-18-8-18T52 31q-7 2-10 6Z"/>',
+  jelly: '<path d="M28 49q0-35 32-35t32 35q-8 6-16 0-8 6-16 0-8 6-16 0-8 6-16 0Z"/><path d="M36 49c7 12-9 12 0 23m11-22c12 11-9 13 0 30m12-30c-10 15 7 20 1 34m12-34c12 11-9 13 0 30m11-30c-10 10 8 13 0 21" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+  banner: '<path d="M25 51q18-13 25-27t44 2Q68 19 61 24l21 28 20-16-5 17 6 15-22-11q-5 9-24 16Z"/>',
+  shoal: '<path id="sprat" d="M22 30q17-13 37 0l11-6-2 7 2 7-11-6q-21 11-37-2Zm34 17q17-13 37 0l11-6-2 7 2 7-11-6q-21 11-37-2ZM15 63q17-13 37 0l11-6-2 7 2 7-11-6q-21 11-37-2Z"/>',
+  tang: '<path d="M15 49q16-26 39-25l26 7-3 6 11 9 20-13q-9 15 0 31L87 52 68 69Q35 76 15 49Z"/>',
+  lantern: '<path d="M9 45q28-20 54-12l10-6 5 9 15 8 16-9-4 12 4 13-17-10-26 7-11 10-1-8Q18 63 9 45Z"/>'
+}
+export function illustration(id:Species) {
+  return '<svg class="specimen" viewBox="0 0 120 94" aria-hidden="true">'+silhouettes[id]+'</svg>'
+}
