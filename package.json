@@ -7,7 +7,11 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
-    "playtest": "node tests/course.mjs"
+    "test:ui": "node tests/interface.mjs && node tests/touch.mjs && node tests/controller.mjs",
+    "test:render": "node tests/scenes.mjs --verify",
+    "test:offline": "node tests/offline.mjs",
+    "playtest": "node tests/course.mjs",
+    "check": "npm test && npm run build && npm run test:ui && npm run test:render && npm run test:offline && npm run playtest"
   },
   "dependencies": {
     "@fontsource-variable/orbitron": "^5.3.1",

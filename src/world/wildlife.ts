@@ -1,9 +1,11 @@
-import { CatmullRomCurve3, InstancedMesh, Mesh, Object3D, Vector3 } from 'three'
+import { CatmullRomCurve3, Frustum, InstancedMesh, Matrix4, Mesh, Object3D, Sphere, Vector3 } from 'three'
 import { Ocean, rgb } from '../render/ocean.ts'
 import type { XYZ } from '../render/model.ts'
 import { type Species, type Sighting, sites, seabed } from './chart.ts'
-import { random, smooth, TAU } from './math.ts'
+import { clamp, random, smooth, TAU } from './math.ts'
+import type { Bathymetry } from './navigation.ts'
 import * as body from './animals.ts'
+import { aster } from './aster.ts'
 
 const rng=random(84734)
 const proxy = new Object3D()
@@ -11,25 +13,86 @@ const toSub = new Vector3(), away = new Vector3()
 const v = new Vector3(), tangent = new Vector3(), drift = new Vector3(), boat = new Vector3()
 const position = (p: XYZ) => new Vector3(...p)
 
+// Bake clearance into each swimming route. Test the body and both fin tips,
+// then spread climbs over the approach instead of jumping up on contact.
+function swimPath(path:XYZ[],floor:Bathymetry,id:Species,scale:number) {
+  const guide=new CatmullRomCurve3(path.map(position),true)
+  const n=Math.max(32,Math.ceil(guide.getLength()/1.32))
+  const points=guide.getSpacedPoints(n).slice(0,n)
+  const radius=(id==='whale'?1.91:id==='manta'?.97:.58)*scale
+  const wing=(id==='whale'?4.12:id==='manta'?3.29:1.16)*scale
+  const rise=points.map((p,i)=>{
+    const dir=guide.getTangentAt(i/n)
+    let top=p.y
+    for(const side of [-wing,0,wing]) {
+      v.set(p.x+side*dir.z,p.y,p.z-side*dir.x)
+      while(v.y< -radius-.9 && floor.blocked(v,radius)) v.y+=.49
+      top=Math.max(top,v.y)
+    }
+    return Math.min(-radius-.8,top)
+  })
+  const window=id==='whale'?15:6
+  for(const [i,p] of points.entries()) {
+    for(let j=-window;j<=window;j++){
+      const alt=rise[(i+j+n)%n]
+      p.y=Math.max(p.y,alt-Math.abs(j)*.41)
+    }
+  }
+  for(let k=0;k<3;k++){
+    const heights=points.map(p=>p.y)
+    for(const [i,p] of points.entries()) {
+      p.y=Math.max(rise[i],(heights[(i+n-1)%n]+2*p.y+heights[(i+1)%n])*.25)
+    }
+  }
+  return new CatmullRomCurve3(points,true)
+}
+
 export class Wildlife {
   private swimmers: ((t:number)=>void)[]=[]
   sightings: Sighting[]=[]
 
-  constructor(ocean: Ocean) {
-    const ray = new Mesh(body.manta(),ocean.material('animal',{motion:body.mantaMotion,gloss:.29,double:true}))
+  private view = new Matrix4()
+  private field = new Frustum()
+  private camera
+
+  nearby(id:Species,p:Vector3) {
+    let subject:Sighting|undefined,best=44*44
+    for (const animal of this.sightings) {
+      if(animal.id!==id)continue
+      const d=p.distanceToSquared(animal.position)
+      if(d<best){best=d;subject=animal}
+    }
+    return subject
+  }
+
+  constructor(ocean: Ocean, floor: Bathymetry) {
+    this.camera=ocean.camera
+    this.swimmers.push(aster(ocean,this.sightings))
+    const ray = new Mesh(body.manta(),ocean.material('animal',{motion:body.mantaMotion,pattern:body.mantaPattern,gloss:.29,double:true}))
     const whale = new Mesh(body.whale(),ocean.material('animal',{motion:body.whaleMotion,pattern:body.whalePattern,gloss:.34,double:true}))
     const turtle = new Mesh(body.turtle(),ocean.material('animal',{motion:body.turtleMotion,pattern:body.turtlePattern,double:true}))
     const follow=(model:Mesh,id:Species,path:XYZ[],speed:number,size=1,phase=0)=>{
       const mesh=model.clone()
       mesh.scale.setScalar(size)
       ocean.dynamic.add(mesh)
-      const curve=new CatmullRomCurve3(path.map(position),true)
+      const curve=swimPath(path,floor,id,size)
       const length=curve.getLength()
       this.sightings.push({id,position:mesh.position})
       this.swimmers.push(time=>{
         const u=(Math.max(0,time)*speed/length+phase)%1
         curve.getPointAt(u,mesh.position)
         curve.getTangentAt(u,tangent)
+        const span=(id==='whale'?7.6:id==='manta'?1.4:.9)*size
+        boat.subVectors(mesh.position,ocean.uniforms.hull.value)
+        boat.addScaledVector(tangent,-clamp(boat.dot(tangent),-span,span))
+        const space=(id==='whale'?4.58:id==='manta'?3.86:2.55)*size
+        const turn=1-smooth(space*.28,space*1.82,boat.length())
+        if(turn>0) {
+          boat.y+=.81
+          mesh.position.addScaledVector(boat.normalize(),turn*space)
+          mesh.position.y=Math.min(mesh.position.y,-1.3*size)
+          floor.slide(mesh.position,.91*size,.52*size)
+        }
         const roll = id==='manta' ? -.36-.24*Math.cos(time*.46) : .126*Math.sin(time*.49 + phase*21)
         mesh.rotation.set(Math.asin(tangent.y),-Math.atan2(tangent.x,-tangent.z),roll,'YXZ')
         mesh.visible=mesh.position.distanceToSquared(ocean.camera.position)<122**2
@@ -37,7 +100,7 @@ export class Wildlife {
     }
     const route: XYZ[] = [[8.2,-9.45,-8.2],[1,-10.1,-19],[-7,-9.1,-19],[-10,-7.2,-11],[-4,-7.6,-5],[6,-8.3,-4.5],[11,-8.8,-7.6]]
     follow(ray,'manta',route,1.21,1.04)
-    follow(ray,'manta',[[-8,-5.8,-27],[1,-10,-22],[5,-11.6,-35],[5,-11,-56],[-16,-12,-56],[-22,-7,-37]],1.86,.75,.22)
+    follow(ray,'manta',[[-8,-5.8,-27],[1,-12,-22],[1.6,-14,-35],[5,-11,-56],[-16,-12,-56],[-22,-7,-37]],1.86,.75,.22)
     follow(ray,'manta',[[106,-23,-73],[74,-20,-50],[93,-9,-18],[127,-14,-21],[123,-19,-54]],2.37,1.32)
     follow(ray,'manta',[[-63,-32,-154],[23,-34,-151],[54,-38,-165],[-8,-46,-190]],3.06,1.54)
     const passage: XYZ[]=[[-112,-11,-90],[-63,-13,-110],[-49,-10,-149],[-89,-13,-165],[-136,-19,-148],[-151,-14,-101]]
@@ -88,16 +151,19 @@ export class Wildlife {
         return { anchor,center,members, phase:index===0?0:rng()*TAU, direction:index%2===0?1:-1 }
       })
       const silver=rgb(0xd0ffff)
+      const bounds=new Sphere()
       this.swimmers.push(time=>{
         let count=0
         const camera=ocean.camera.position
         const span=toSub.subVectors(ocean.uniforms.hull.value,camera).length()
         toSub.normalize()
         for(const {anchor,center,members,phase,direction} of groups) {
-          if(anchor.distanceToSquared(ocean.camera.position)>80**2) continue
           const t=time*(large?.231:.343) * direction + phase
           const w=large ? 9.1:3.37
           center.set(anchor.x+w*Math.sin(t),anchor.y+1.01*Math.sin(t*1.4),anchor.z+w*.46*Math.cos(t))
+          if(center.distanceToSquared(camera)>(large?58:62)**2) continue
+          bounds.set(center,large?11:8)
+          if(!this.field.intersectsSphere(bounds)) continue
           for(const f of members) {
             const wobble=time*1.56+f.phase
             const ox=f.x+.44*Math.cos(wobble*.64), oy=f.y+.29*Math.sin(wobble*.82), oz=f.z+.33*Math.sin(wobble*.61)
@@ -118,6 +184,10 @@ export class Wildlife {
               drift.addScaledVector(away,avoid*.6)
             }
             if (v.distanceToSquared(camera)<1.9**2) continue
+            bounds.set(v,1.1*f.scale)
+            if(!this.field.intersectsSphere(bounds)) continue
+            floor.slide(v,.54*f.scale,.34*f.scale)
+            v.y=clamp(v.y,seabed(v.x,v.z)+.49,-.71)
             drift.normalize()
             proxy.position.copy(v)
             proxy.rotation.set(Math.asin(drift.y),-Math.atan2(drift.x,-drift.z),.14*Math.sin(wobble),'YXZ')
@@ -153,5 +223,8 @@ export class Wildlife {
     }
   }
 
-  update(time:number) { for (const swim of this.swimmers) swim(time) }
+  update(time:number) {
+    this.field.setFromProjectionMatrix(this.view.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse))
+    for (const swim of this.swimmers) swim(time)
+  }
 }

@@ -1,4 +1,8 @@
 import { clamp } from './world/math.ts'
+import { sites, type Site } from './world/chart.ts'
+
+export const PHRASE_TIME=1.18
+const hz=(semitone:number)=>220*2**(semitone/12)
 
 // A small synthesized soundscape, with no network requests or recorded loops.
 export class Hydrophone {
@@ -14,6 +18,8 @@ export class Hydrophone {
   private nextNote=0
   private nextBubble=0
   private phrase=0
+  private nextCall=0
+  private playback?:GainNode
 
   start() {
     if(!this.enabled || typeof AudioContext==='undefined') return
@@ -21,7 +27,9 @@ export class Hydrophone {
       if(this.context.state==='suspended'&&!this.paused) void this.context.resume()
       return
     }
-    const audio = this.context=new AudioContext()
+    let audio:AudioContext
+    try { audio=this.context=new AudioContext() }
+    catch { this.enabled=false;return }
     const mix=this.mix=audio.createGain()
     mix.gain.value=0
     mix.connect(audio.destination)
@@ -63,16 +71,18 @@ export class Hydrophone {
     if(ctx && this.mix) this.mix.gain.setTargetAtTime(this.enabled&&!this.paused?.37:0,ctx.currentTime,.075)
   }
   mute(muted:boolean) {
+    if(muted) this.stopPlayback()
     this.enabled=!muted
     if(!muted) this.start()
     this.setLevel()
   }
   pause(paused:boolean) {
     this.paused=paused
+    this.stopPlayback()
     this.setLevel()
   }
-  private tone(hz:number,to:number,volume:number,duration:number,wait=0,attack=.011) {
-    if(!this.enabled||!this.context||!this.mix||!this.reverb||this.paused) return
+  private tone(hz:number,to:number,volume:number,duration:number,wait=0,attack=.011,output?:AudioNode) {
+    if(!this.enabled||!this.context||!this.mix||!this.reverb||(this.paused&&!output)) return
     const ctx=this.context
     const t=ctx.currentTime+wait
     const gain=ctx.createGain(), tone=ctx.createOscillator()
@@ -82,7 +92,8 @@ export class Hydrophone {
     gain.gain.linearRampToValueAtTime(volume,t+attack)
     gain.gain.exponentialRampToValueAtTime(.0001,t+duration)
     tone.connect(gain)
-    gain.connect(this.mix);gain.connect(this.reverb)
+    if(output) gain.connect(output)
+    else { gain.connect(this.mix); gain.connect(this.reverb) }
     tone.start(t)
     tone.stop(t+duration+.01)
   }
@@ -91,11 +102,63 @@ export class Hydrophone {
     this.tone(1590,1538,.057,.69)
     this.tone(152,44,.12,1.34)
   }
-  found(site:boolean,final:boolean) {
-    const notes=final?[220,329.63,440,554.37,659.26,880,1108.73,1318.51]:site?[329.63,440,659.26,988]:[587.33,880]
-    notes.forEach((f,i)=>this.tone(f,f*1.001,.109,2.38,i*.168,.068))
+  contact(speed:number) {
+    const force=clamp(speed/10)
+    this.tone(88,32,.16*force,.57)
+    this.tone(225,136,.054*force,.21,.03)
   }
-  update(speed:number,depth:number,nearWhale:boolean) {
+  private phraseAt(site:Site,delay:number,output?:AudioNode) {
+    // Bell-like transients above a sustained root. Every discovery contributes
+    // three notes to the same eight-bar melody in A.
+    const fundamental=hz(site.phrase[0])*.5
+    this.tone(fundamental,fundamental*.997,.087,3.8,delay,.21,output)
+    site.phrase.forEach((note,i)=>{
+      const f=hz(note), t=delay+[0,.312,.589][i]
+      this.tone(f,f*1.001,.125,2.38,t,.043,output)
+      this.tone(f*2.013,f*2.001,.022,.92,t,.012,output)
+      this.tone(f*3.012,f*3.003,.009,.61,t,.01,output)
+    })
+  }
+  found(id:string|null,final:boolean,answer:boolean) {
+    if(final) {
+      sites.forEach((site,i)=>this.phraseAt(site,i*PHRASE_TIME))
+      this.tone(88,131,.152,9.2,0,1.3)
+      this.tone(426,176,.121,4.91,7.63,1.12)
+    } else if(id) {
+      this.phraseAt(sites.find(s=>s.id===id)!,0)
+    } else if(answer) {
+      this.tone(178,369,.18,4,0,.54)
+      this.tone(356,738,.068,3.87,0,.61)
+      for(const i of [0,4,7,12,16,19]) this.tone(hz(i),hz(i)*1.002,.097,3.9,.45+i*.085,.113)
+    } else {
+      this.tone(587,587.33,.102,2.1,0,.074)
+      this.tone(880,881,.093,1.7,.164,.058)
+    }
+  }
+  stopPlayback() {
+    if(!this.playback||!this.context) return
+    this.playback.gain.setTargetAtTime(0,this.context.currentTime,.029)
+    this.playback=undefined
+  }
+  playLog(found:Set<string>) {
+    if(!this.enabled || !found.size)return false
+    this.stopPlayback()
+    this.start()
+    const ctx=this.context
+    if(!ctx)return false
+    if(ctx.state==='suspended') void ctx.resume()
+    // Preview the collected song while the rest of the simulation is paused.
+    const bus=this.playback=ctx.createGain()
+    bus.gain.value=.38
+    bus.connect(ctx.destination)
+    let delay=0
+    for(const site of sites) if(found.has(site.id)) {
+      this.phraseAt(site,delay,bus)
+      delay+=PHRASE_TIME
+    }
+    return true
+  }
+  update(speed:number,depth:number,nearWhale:boolean,night:number,call?:{pan:number,distance:number}) {
     const ctx=this.context
     if(!ctx||this.paused||!this.enabled) return
     const t=ctx.currentTime
@@ -104,6 +167,16 @@ export class Hydrophone {
     this.shaft!.gain.setTargetAtTime(.018+.067*v,t,.15)
     this.flow!.gain.setTargetAtTime(.31+.21*v,t,.18)
     this.filter!.frequency.setTargetAtTime(231+v*324+Math.sin(t*.32)*35,t,.13)
+    if(call && t>this.nextCall) {
+      const pan=ctx.createStereoPanner()
+      pan.pan.value=clamp(call.pan,-1,1)
+      pan.connect(this.mix!)
+      const volume=.068+.087*clamp(1-call.distance/125)
+      this.tone(175,294,volume,2.3,0,.62,pan)
+      this.tone(350,588,volume*.31,2.45,0,.58,pan)
+      this.tone(302,139,volume*.85,3.4,1.77,.68,pan)
+      this.nextCall=t+7.86
+    }
     if(t>this.nextBubble) {
       const base=220+Math.random()*461
       this.tone(base,base*1.63,.023+v*.025,.069+Math.random()*.15)
@@ -114,6 +187,13 @@ export class Hydrophone {
       this.tone(root,root*1.002,.073,12,0,3.8)
       this.tone(root*1.5,root*1.497,.04,10.5,1.4,2.9)
       this.tone(root*3,root*3.012,.013,8.35,2.1,2.8)
+      if(night>.01) {
+        // A glassy descending phrase hangs above the low current at night.
+        for(const [i,harmonic] of [6,4,3].entries()) {
+          const note=root*harmonic
+          this.tone(note,note*.998,.029*night,5.4-i*.64,.21+i*1.08,.32)
+        }
+      }
       if(nearWhale) {
         this.tone(212,124,.12,4.6,.41,1.6)
         this.tone(424,248,.047,4.6,.41,1.6)

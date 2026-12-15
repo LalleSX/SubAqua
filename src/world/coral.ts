@@ -4,7 +4,7 @@ import { rgb } from '../render/ocean.ts'
 import { mix, random, TAU } from './math.ts'
 
 /** Branching gorgonians grow in a plane. Staghorns branch in every direction. */
-export function branches(seed: number, fan = true) {
+export function branches(seed: number, fan = true, distant = false) {
   const geo = new Sculpt()
   const rng = random(seed)
   const base = rgb(0x653341), middle=rgb(0xffbfaf), tip=rgb(0xffefdf).multiplyScalar(1.38)
@@ -28,7 +28,10 @@ export function branches(seed: number, fan = true) {
       radii.push(radius*.27)
       colors.push(tip)
     }
-    geo.tube(path,radii,colors,fan?5:6,0,point?.8:.2)
+    if(distant) {
+      // Preserve the silhouette and growth direction with a triangular branch.
+      geo.tube([origin,end],[radius*1.1,radii[2]],[col,colors[2]],3,0,point?.8:.2)
+    } else geo.tube(path,radii,colors,fan?5:6,0,point?.8:.2)
     if (point) return
     const bend = .34+rng()*.49
     const shrink = .72 + rng()*.16
@@ -47,7 +50,7 @@ export function branches(seed: number, fan = true) {
   return geo.finish()
 }
 
-export function sponges(seed: number) {
+export function sponges(seed: number, distant = false) {
   const geo = new Sculpt(), rng = random(seed)
   const rings = [0,.24,.68,.92,1,1.005,.94,.75,.66]
   const profile = [.66,.93,1,.87,.96,.72,.68,.59,.013]
@@ -56,9 +59,10 @@ export function sponges(seed: number) {
     const a = i * 2.4
     const size = i===0 ? 1 : .44 + rng()*.52
     const r = i===0 ? 0 : .27+.15*rng()
-    const sides = 11
+    const sides = distant?6:11
     let prev=0
     for(let j=0; j<rings.length; j++){
+      if(distant && [1,3,6,7].includes(j)) continue
       const t = rings[j]
       const start = geo.vertices.length/3
       for (let k=0;k<sides;k++) {
@@ -76,7 +80,7 @@ export function sponges(seed: number) {
   return geo.finish()
 }
 
-export function plates(seed: number) {
+export function plates(seed: number, distant = false) {
   const geo = new Sculpt(), rng = random(seed)
   const colors=[0x4d2536,0xc77863,0xed9f82,0xed9c7c,0xffdca9,0xfff4e3,0x6a3a43,0x422935]
   const sizes=[.01,.24,.57,.86,.977,1,.982,.12]
@@ -84,9 +88,10 @@ export function plates(seed: number) {
   for(let j=0;j<7;j++){
     const a = j*2.4, r=j===6?0:.35+rng()*.42
     const w= .51+rng()*.42-j*.024
-    const sides=31
+    const sides=distant?11:31
     let prev=0
     for(let k=0;k<sizes.length;k++) {
+      if(distant && [1,3,4,6].includes(k)) continue
       const start = geo.vertices.length/3
       for(let i=0;i<sides;i++) {
         const b=TAU*i/sides
@@ -103,10 +108,10 @@ export function plates(seed: number) {
   return geo.finish()
 }
 
-export function grass(seed: number, long = false) {
+export function grass(seed: number, long = false, distant = false) {
   const rng = random(seed)
   const geo = new Sculpt()
-  const count = long ? 9 : 23, steps=long ? 19 : 4
+  const count = long ? 9 : distant ? 13 : 23, steps=long ? (distant?7:19) : (distant?2:4)
   for(let i=0;i<count;i++) {
     const a = rng()*TAU
     const r = rng()*(long?.34:.69)

@@ -1,0 +1,63 @@
+import { strict as assert } from 'node:assert'
+import { mkdtemp, readFile } from 'node:fs/promises'
+import { play } from './browser.mjs'
+
+await play(async ({page,snap})=>{
+  const dir=(await mkdtemp('test-results/offline-')).split('/').at(-1)
+  await page.evaluate(()=>document.fonts.ready)
+  const info=await page.evaluate(()=>({
+    offline:!navigator.onLine,debug:'expedition' in window,
+    fonts:[...document.fonts].map(f=>f.family),images:[...document.images].every(i=>i.complete&&i.naturalWidth>0),
+    scripts:[...document.scripts].filter(s=>s.src).length
+  }))
+  assert.ok(info.offline && !info.debug && info.images)
+  assert.equal(info.scripts,0)
+  assert.equal(info.fonts.length,3)
+  await snap(dir+'/reef')
+  await page.keyboard.down('w')
+  await page.locator('#prompt:visible').waitFor({timeout:13500})
+  await page.keyboard.up('w')
+  await page.keyboard.press('f')
+  await page.getByText('Coral Arch surveyed').waitFor()
+  await page.keyboard.press('c')
+  await page.locator('#hud.pilot').waitFor()
+  const capture=page.waitForEvent('download')
+  await page.keyboard.press('p')
+  const download=await capture
+  const png=await readFile(await download.path())
+  assert.match(download.suggestedFilename(),/^SubAqua-\d+\.png$/)
+  assert.equal(png.toString('hex',0,8),'89504e470d0a1a0a')
+  assert.ok(png.length>60000)
+  await download.saveAs('test-results/'+dir+'/photo.png')
+  await snap(dir+'/pilot')
+  await page.reload()
+  await page.waitForSelector('#ocean[data-ready=true]')
+  await page.keyboard.press('m')
+  await page.getByText('1 of 8 sites surveyed').waitFor()
+  await page.locator('[data-id=site-0]').click()
+  await page.locator('#proof img').evaluate(img=>img.decode())
+  await snap(dir+'/log')
+  await page.locator('#proof').click()
+  const picture=page.locator('#print img')
+  const initial=await picture.getAttribute('src')
+  assert.ok(initial.startsWith('data:image/jpeg;base64,'))
+  await snap(dir+'/record')
+  const save=page.waitForEvent('download')
+  await page.locator('[data-id=download]').click()
+  const file=await save
+  assert.equal(file.suggestedFilename(),'SubAqua-arch.jpg')
+  const jpg=await readFile(await file.path())
+  assert.equal(jpg.toString('hex',0,3),'ffd8ff')
+  assert.equal(jpg.toString('base64'),initial.split(',')[1])
+  await page.locator('[data-id=retake]').click()
+  const replacement=await picture.getAttribute('src')
+  assert.ok(replacement && replacement!==initial)
+  await page.locator('[data-id=chart]').click()
+  assert.equal(await page.locator('#proof img').getAttribute('src'),replacement)
+  await page.reload()
+  await page.waitForSelector('#ocean[data-ready=true]')
+  await page.keyboard.press('m')
+  await page.locator('[data-id=site-0]').click()
+  assert.equal(await page.locator('#proof img').getAttribute('src'),replacement)
+  console.log('Offline launch, fonts, scan, PNG and JPEG downloads, photo replacement and reload passed in '+dir)
+},{width:1440,height:900,offline:true})

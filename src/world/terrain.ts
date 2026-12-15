@@ -1,9 +1,10 @@
-import { Euler, IcosahedronGeometry, Mesh, PlaneGeometry, Vector3, type BufferGeometry } from 'three'
+import { Box3, BufferGeometry, Euler, IcosahedronGeometry, Mesh, PlaneGeometry, Sphere, Vector3 } from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Ocean, rgb } from '../render/ocean.ts'
 import { paint, Patches, Sculpt } from '../render/geometry.ts'
 import { CENTER_Z, seabed, sites } from './chart.ts'
 import { Bathymetry } from './navigation.ts'
+import { tidePools } from './benthos.ts'
 import { noise, random, smooth, TAU } from './math.ts'
 
 export type Ledge = { x: number, y: number, z: number, size: number }
@@ -60,29 +61,49 @@ export class Terrain {
   patches = new Patches()
   floor = new Bathymetry()
   ledges: Ledge[] = []
+  archLedges: {x:number,y:number,z:number,front:boolean,side:number}[] = []
   private bed = new PlaneGeometry(edge,edge,divisions,divisions).rotateX(-Math.PI/2).translate(0,0,CENTER_Z)
   private rng = random(1606)
 
   constructor(ocean: Ocean) {
     const rng = this.rng
     const rockMat = ocean.material('stone')
+    const populate=tidePools(ocean,this.patches)
     const forms = [boulder(9,5),boulder(14,4),boulder(48,6),boulder(31,2),boulder(66,1)]
+    for(const [i,seed] of [9,14,48].entries()) this.patches.simplify(forms[i],boulder(seed,3))
     paint(this.bed, p => {
       p.y = seabed(p.x,p.z)
       const tint = smooth(6,23,Math.abs(p.x)) * (1-smooth(18,70,Math.abs(p.z)))
       return rgb(0xdbd6b8).lerp(rgb(0x739588),tint*.76)
     })
     this.bed.computeVertexNormals()
-    const bed = new Mesh(this.bed,ocean.material('sand'))
-    ocean.static.add(bed,this.patches)
+    ocean.static.add(this.patches)
+    this.buildTiles(ocean)
+    ocean.prepareTerrain=(camera,shadow)=>{
+      const scale=ocean.cpuLow?.55:ocean.detail==='low'?.65:ocean.detail==='balanced'?.85:1
+      this.patches.cull(camera,ocean.camera.position,scale,shadow)
+      const reach=shadow?104:ocean.cpuLow?74:138
+      for(const tile of this.tiles) {
+        const {center,radius}=tile.geometry.boundingSphere!
+        tile.visible=center.distanceToSquared(ocean.camera.position)<(reach+radius)**2
+      }
+    }
 
     const rock = (x: number,y: number,z: number, w: number,h: number,b: number, planted = true, solid = true) => {
       const bulky = w>1.3 || h>1.8
       const form = forms[bulky ? Math.floor(rng()*3) : w>.45 ? 3 : 4]
       const tint = shades[Math.floor(rng()*shades.length)]
       const yaw=(rng()-.5)*.51, tilt=(rng()-.5)*.24, roll=(rng()-.5)*.3
+      // Keep rubble around the ruins while leaving decks and entrances open.
+      // Skip the same random samples so the rest of the reef stays stable.
+      const blocked=sites.some(({id,position:p})=>id!=='arch' && Math.hypot(x-p.x,z-p.z)<(id==='temple'?16:14)+w*.84)
+      if(blocked) {
+        if(planted && w>.34 && h<7) for(let j=0;j<1+Math.floor(w*b*.44);j++) { rng();rng() }
+        return
+      }
+      if(bulky && planted) populate(form,x,y,z,w,h,b,yaw,tilt,roll)
       this.patches.put(form,rockMat,tint,bulky ? 106 : 55,x,y,z,w,h,b,yaw,tilt,roll)
-      if (solid && (bulky || h>.75)) this.floor.add(x,y,z,w*.94,h*.94,b*.94)
+      if (solid && (bulky || h>.75)) this.floor.add(x,y,z,w*1.064,h*1.025,b*1.064)
       if (w>.24) this.darken(x,z,w,b,.75)
       if (planted && w>.34 && h<7) {
         const topAt=surface(form,w,h,b,yaw,tilt,roll)
@@ -153,6 +174,35 @@ export class Terrain {
     }
   }
 
+  private tiles: Mesh[]=[]
+  private buildTiles(ocean: Ocean) {
+    // All tiles share the original vertices. Adjacent edges have identical
+    // positions, normals and baked ambient occlusion, even at grazing angles.
+    const material=ocean.material('sand')
+    const pos=this.bed.getAttribute('position')
+    const indices=this.bed.getIndex()!.array
+    const size=32, vertex=new Vector3()
+    for(let i=0;i<divisions;i+=size) for(let j=0;j<divisions;j+=size) {
+      const geo=new BufferGeometry()
+      for(const [name,attr] of Object.entries(this.bed.attributes)) geo.setAttribute(name,attr)
+      const list:number[]=[]
+      const bounds=new Box3()
+      for(let y=i;y<i+size;y++) {
+        const start=(y*divisions+j)*6
+        list.push(...indices.subarray(start,start+size*6))
+      }
+      for(let y=i;y<=i+size;y++) for(let x=j;x<=j+size;x++) {
+        bounds.expandByPoint(vertex.fromBufferAttribute(pos,y*(divisions+1)+x))
+      }
+      geo.setIndex(list)
+      geo.boundingSphere=bounds.getBoundingSphere(new Sphere())
+      const tile=new Mesh(geo,material)
+      tile.matrixAutoUpdate=false
+      this.tiles.push(tile)
+      ocean.static.add(tile)
+    }
+  }
+
   private arch(ocean: Ocean) {
     const arch = new Sculpt()
     const sides=35, length=64
@@ -168,6 +218,9 @@ export class Terrain {
         const dx = Math.cos(b)*radial
         const ax=x+Math.cos(a)*dx, ay=y+Math.sin(a)*dx, az=z+Math.sin(b)*radial*1.24
         arch.point(ax,ay,az,rgb(0x525d66).multiplyScalar(.67+.47*grain))
+        if(i%2===0 && (j===9||j===26) && ay< -6 && ay> -20) {
+          this.archLedges.push({x:ax,y:ay,z:az,front:j===9,side:Math.cos(a)})
+        }
         if (Math.cos(b)>.22 && this.rng()<.21) {
           this.ledges.push({x:ax,y:ay-.21,z:az,size:.62+this.rng()*.86})
         }

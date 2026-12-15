@@ -2,6 +2,7 @@ import type { Species } from '../world/chart.ts'
 
 /** Ink silhouettes for the marine-life index. */
 const silhouettes: Record<Species,string> = {
+  aster: '<path d="M4 54Q19 27 44 31q31 4 48 9l8-6q1-12 17-17l-10 18 2 15-16-5-31 13q-4 9-33 20l14-17Q14 65 4 54Z"/><path d="m52 14 2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM74 16l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/>',
   manta: '<path d="M56 39Q34 34 8 20q10 31 44 37l9 23 9-23q35-8 43-37-22 12-47 19c4-5 5-11 0-15l-3 7h-5l-3-7q-6 7 1 15Z"/><path d="M60 46v42" fill="none" stroke="currentColor" stroke-width="2"/>',
   whale: '<path d="M9 49Q8 31 44 31q31 0 52 12l9-10q-2-10 11-16-2 14-7 18 2 4 2 12l-14 3-34 7q-6 11-24 13l5-12Q12 63 9 49Z"/>',
   turtle: '<path d="M42 37Q8 25 6 55l27-7q1 10 13 19L33 79q11 6 22-4l5 4 5-4q12 11 22 4L74 67q12-9 13-19l27 7q0-30-36-18-3-4-10-6 4-18-8-18T52 31q-7 2-10 6Z"/>',

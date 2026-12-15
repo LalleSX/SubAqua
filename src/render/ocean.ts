@@ -1,8 +1,8 @@
 import {
   Color, DepthTexture, DoubleSide, FrontSide, Group, HalfFloatType, LinearFilter,
   Matrix4, Mesh, MeshBasicMaterial, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry,
-  Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
-  type Texture, type IUniform
+  Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
+  type Camera, type Texture, type IUniform
 } from 'three'
 import { makeOceanTexture } from './texture.ts'
 import water from './water.glsl?raw'
@@ -13,13 +13,14 @@ import volume from './volume.glsl?raw'
 import composite from './composite.glsl?raw'
 import bloom from './bloom.glsl?raw'
 import { sites } from '../world/chart.ts'
+import { smooth } from '../world/math.ts'
 
 export const rgb = (hex: number) => new Color((hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255)
 export type Quality = 'high' | 'balanced' | 'low'
 type Surface = 'sand' | 'stone' | 'plant' | 'reef' | 'animal' | 'machine' | 'glass' | 'emitter' | 'ruin' | 'label'
 type Options = {
   color?: number, emission?: number, gloss?: number, decal?: Texture,
-  motion?: string, pattern?: string, double?: boolean, transparent?: boolean,
+  motion?: string, pattern?: string, double?: boolean, transparent?: boolean, kelp?:boolean,
 }
 const quad = new PlaneGeometry(2, 2)
 const screenVertex = `
@@ -36,6 +37,23 @@ function screen(fragmentShader: string, uniforms: Record<string, IUniform>, defi
 
 const focus = new Vector3()
 const rotation = new Matrix4()
+
+// Each pool adds a little light to the surrounding rock and a tint to the
+// water. The ranges overlap gradually when crossing between habitats.
+function pool(id:string, lift:number, reach:number, light:number, energy:number, tint:number, mix:number) {
+  const p=sites.find(s=>s.id===id)!.position.clone()
+  p.y+=lift
+  return { p,reach,light:rgb(light).multiplyScalar(energy),tint:rgb(tint),mix,d:0 }
+}
+const pools=[
+  pool('forest', 2, 24, 0xffc749,.44,0x09866d,.63),
+  pool('temple', 1, 21, 0xffdb8e,1.12,0x17a5ab,.24),
+  pool('wreck', 4, 27, 0x85ecff,.78,0x0b889a,.27),
+  pool('bones', -3, 21, 0x39ffe9,.71,0x0e97a9,.22),
+  pool('bloom', -3, 32, 0x755bff,1.46,0x4332aa,.6),
+  pool('vents', -5, 28, 0xff4915,2.95,0x5d2739,.3),
+  pool('orrery', 0, 29, 0x38dfff,1.87,0x172b87,.52)
+]
 export class Ocean {
   renderer: WebGLRenderer
   world = new Scene()
@@ -58,22 +76,29 @@ export class Ocean {
   private screenCamera = new OrthographicCamera()
   private pixel = new Vector2()
   private quality: Quality = 'high'
+  private surfaces=new Set<ShaderMaterial>()
+  prepareTerrain?: (camera:Camera, shadow:boolean)=>void
   readonly software: boolean
+  private samples:number
   readonly uniforms = {
     tide: { value: makeOceanTexture() }, time: { value: 0 }, sun: { value: new Vector3(.42, .78, -.77).normalize() },
     shadow: { value: this.shadowMap.depthTexture }, sunlight: { value: new Matrix4() }, shadowTexel: { value: 1/3072 },
     viewRay: { value: new Matrix4() }, clipping: { value: new Vector2(this.camera.near, this.camera.far) },
     cameraAxis: { value: new Vector3() }, hull: { value: new Vector3() }, forward: { value: new Vector3(0,0,-1) },
     rightWing: { value: new Vector3(1,0,0) }, lamps: { value: 1 }, pulse: { value: new Vector3() },
-    radius: { value: -1 }, chorus: { value: 0 }, beacon: { value: sites[6].position.clone().add(new Vector3(0,-6,0)) }
+    radius: { value: -1 }, chorus: { value: 0 }, night: { value: 0 },
+    pools: { value: [new Vector4(),new Vector4()] }, lights: { value: [new Color(),new Color()] },
+    waterTint: { value: new Vector4() }
   }
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, powerPreference: 'high-performance', alpha: false })
-    const gl = this.renderer.getContext()
+    const gl = this.renderer.getContext() as WebGL2RenderingContext
     const info = gl.getExtension('WEBGL_debug_renderer_info')
     this.software = !!info && /swiftshader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
     const type = gl.getExtension('EXT_color_buffer_float') ? HalfFloatType : UnsignedByteType
+    const supported:Int32Array=gl.getInternalformatParameter(gl.RENDERBUFFER, type===HalfFloatType?gl.RGBA16F:gl.RGBA8,gl.SAMPLES)
+    this.samples=Math.max(0,...Array.from(supported).filter(n=>n<=4))
     const target = () => new WebGLRenderTarget(1, 1, { type, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false })
     this.picture = new WebGLRenderTarget(1, 1, { type, depthTexture: new DepthTexture(1,1) })
     this.shafts = target()
@@ -87,15 +112,17 @@ export class Ocean {
     this.vertical = screen(bloom, { picture: { value: this.blur.texture }, pixel: { value: new Vector2() } })
     this.composite = screen(composite, shared)
     this.sky.material.uniforms = this.uniforms
-    this.sky.renderOrder = -10000
+    // Fill only the background pixels left by the opaque pass.
+    this.sky.material.depthTest=true
+    this.sky.renderOrder=10000
     this.world.add(this.sky, this.static, this.dynamic)
     this.renderer.info.autoReset = false
   }
 
   material(kind: Surface, opts: Options = {}) {
-    return new ShaderMaterial({
+    const material=new ShaderMaterial({
       name: kind,
-      defines: { [kind.toUpperCase()]: 1 },
+      defines: { [kind.toUpperCase()]: 1, LOW:this.quality==='low', SOFTWARE:this.cpuLow, KELP: kind==='plant'||!!opts.kelp },
       vertexShader: meshVertex.replace('/* MOTION */', opts.motion ?? ''),
       fragmentShader: water + meshFragment.replace('/* PATTERN */', opts.pattern ?? ''),
       vertexColors: true,
@@ -106,11 +133,24 @@ export class Ocean {
       side: opts.double ? DoubleSide : FrontSide,
       transparent: !!opts.transparent, depthWrite: !opts.transparent
     })
+    this.surfaces.add(material)
+    return material
   }
 
   resize(w: number, h: number, mode: Quality) {
     this.quality = mode
     const high = mode === 'high', low = mode === 'low'
+    for(const material of this.surfaces) {
+      if(material.defines.LOW!==low) {
+        material.defines.LOW=low
+        material.defines.SOFTWARE=this.cpuLow
+        material.needsUpdate=true
+      }
+    }
+    if(this.composite.material.defines.SOFTWARE!==this.cpuLow) {
+      this.composite.material.defines.SOFTWARE=this.cpuLow
+      this.composite.material.needsUpdate=true
+    }
     const budget = high ? 8_500_000 : low ? (this.software ? 320_000 : 950_000) : 2_500_000
     const scale = Math.min(Math.sqrt(budget / (w*h)), high ? Math.min(2,devicePixelRatio) : low ? .8 : 1)
     const width = Math.max(1, Math.round(w * scale)), height = Math.max(1, Math.round(h * scale))
@@ -118,6 +158,11 @@ export class Ocean {
     this.camera.fov = Math.max(56, Math.min(91, 56/Math.pow(w/h, .54)))
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(width,height,false)
+    const samples=high&&!this.software&&width*height<=4_300_000?this.samples:0
+    if(samples!==this.picture.samples) {
+      this.picture.dispose()
+      this.picture.samples=samples
+    }
     this.picture.setSize(width,height)
     this.pixel.set(1/width, 1/height)
     const fraction = high ? .5 : low ? .25 : .375
@@ -142,6 +187,26 @@ export class Ocean {
   }
 
   get detail() { return this.quality }
+  get cpuLow() { return this.software&&this.quality==='low' }
+  invalidate() { this.lastShadow.set(999,999,999) }
+  private illuminate() {
+    const {waterTint,lights,pools:centers,chorus}=this.uniforms
+    const tone=waterTint.value.set(0,0,0,0)
+    for (const pool of pools) {
+      pool.d=pool.p.distanceTo(this.camera.position)
+      const {r,g,b}=pool.tint
+      const f=pool.mix*(1-smooth(18,61,pool.d))
+      tone.x+=r*f; tone.y+=g*f; tone.z+=b*f; tone.w+=f
+    }
+    pools.sort((a,b)=>a.d-b.d)
+    for(let i=0;i<2;i++){
+      const {p,reach,light,d}=pools[i]
+      centers.value[i].set(p.x,p.y,p.z,1/reach)
+      const color=lights.value[i].copy(light)
+      if(p.y< -90 && chorus.value) color.setRGB(2.42,1.72,.84)
+      color.multiplyScalar(1-smooth(41,63,d))
+    }
+  }
   private drawShadow() {
     const { world, renderer, light, uniforms } = this
     const center = uniforms.hull.value
@@ -155,6 +220,7 @@ export class Ocean {
     world.overrideMaterial = this.depthMaterial
     this.dynamic.visible = this.sky.visible = false
     renderer.setRenderTarget(this.shadowMap)
+    this.prepareTerrain?.(light,true)
     renderer.render(world,light)
     world.overrideMaterial = null
     this.dynamic.visible = this.sky.visible = true
@@ -167,7 +233,9 @@ export class Ocean {
     camera.getWorldDirection(uniforms.cameraAxis.value)
     rotation.extractRotation(camera.matrixWorld)
     uniforms.viewRay.value.multiplyMatrices(rotation,camera.projectionMatrixInverse)
+    this.illuminate()
     this.drawShadow()
+    this.prepareTerrain?.(camera,false)
     renderer.setRenderTarget(this.picture)
     renderer.render(this.world,camera)
     renderer.setRenderTarget(this.shafts)

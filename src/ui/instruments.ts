@@ -1,9 +1,10 @@
 import { Vector3, type PerspectiveCamera } from 'three'
-import { bearing, type Sighting, sites, zone, PING_RANGE, SITE_RANGE, species } from '../world/chart.ts'
-import { clamp, DEG, heading, TAU, wrapAngle } from '../world/math.ts'
+import { bearing, type Sighting, sites, zone, PING_RANGE, PING_SPEED, SPECIES_RANGE, SITE_RANGE, species } from '../world/chart.ts'
+import { clamp, DEG, heading, smooth, TAU, wrapAngle } from '../world/math.ts'
 import type { Pilot } from '../world/navigation.ts'
 import type { Kestrel } from '../render/kestrel.ts'
 import type { Discovery, Survey } from '../survey.ts'
+import { Echoes } from './echoes.ts'
 import './hud.css'
 
 const aqua = '#70ffe8', gold = '#ffdb72'
@@ -108,17 +109,22 @@ function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:numbe
     circle(survey.radius*unit,aqua,4)
     ctx.restore()
   }
+  const tracked=survey.contact(pilot.position,animals)
   for(const a of animals){
     const [x,y]=plot(a.position)
+    if(a===tracked) {
+      const scale=Math.min(1,(rad-12)/Math.max(1,Math.hypot(x,y)))
+      ctx.save();ctx.translate(x*scale,y*scale);circle(13,gold,3.8);ctx.restore()
+    }
     if(x*x+y*y>rad*rad || x*x+y*y<24**2) continue
-    const echo=survey.expanded&&survey.elapsed*38>survey.origin.distanceTo(a.position)
-    ctx.fillStyle=survey.animals.has(a.id)?'#91ebe56b':echo?'#d3fffb':'#67ffe5ba'
-    ctx.beginPath();ctx.arc(x,y,echo?4.7:3.1,0,TAU);ctx.fill()
+    const echo=survey.expanded&&survey.elapsed*PING_SPEED>survey.origin.distanceTo(a.position)
+    ctx.fillStyle=a.id==='aster'?gold:survey.animals.has(a.id)?'#91ebe56b':echo?'#d3fffb':'#67ffe5ba'
+    ctx.beginPath();ctx.arc(x,y,a.id==='aster'?8:echo?4.7:3.1,0,TAU);ctx.fill()
   }
   for(const s of sites){
     const [x,y]=plot(s.position)
     const length=Math.hypot(x,y)
-    const active=survey.target===s.id,known=survey.found.has(s.id)
+    const active=!tracked&&survey.target===s.id,known=survey.found.has(s.id)
     if(length>rad && !active) continue
     const f=Math.min(1,(rad-7)/Math.max(1,length))
     ctx.save()
@@ -141,15 +147,17 @@ function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:numbe
   }
 }
 
-const projected=new Vector3()
+const projected=new Vector3(), mast=new Vector3()
 export class Instruments {
   root=byId('hud')
+  private echoes=new Echoes(this.root)
   private compass=byId<HTMLCanvasElement>('compass').getContext('2d')!
   private radar=byId<HTMLCanvasElement>('radar').getContext('2d')!
   private toast=byId('toast')
   private noticeUntil=0
+  private warned=false
   private lastTick=-1
-  private keycaps=Array.from(document.querySelectorAll('.hotkeys kbd'))
+  private keycaps=Array.from(document.querySelectorAll('.hotkeys.keys kbd'))
   private marker=byId('waypoint')
   private prompt=byId('prompt')
   private range=byId('range')
@@ -161,6 +169,12 @@ export class Instruments {
     this.toast.classList.add('active')
     this.noticeUntil=performance.now()+duration*1000
   }
+  clearNotice(now:number) {
+    if(this.noticeUntil && now>this.noticeUntil) {
+      this.toast.classList.remove('active')
+      this.noticeUntil=0
+    }
+  }
   audio(on:boolean) {
     document.getElementById('speaker')!.setAttribute('href',on?'#i-sound':'#i-mute')
     document.querySelector('[data-action="sound"]')!.setAttribute('aria-pressed',String(on))
@@ -169,9 +183,12 @@ export class Instruments {
     const site=sites.find(s=>s.id===result.site)
     const names=result.animals.map(id=>species[id].name)
     const tally=survey.found.size+' / '+sites.length+' sites'
-    if(result.complete) this.show('Survey complete','All eight sites are singing together.',6)
+    if(result.complete) this.show('The song is complete','A ninth voice is circling the Orrery. Follow the call.',7)
+    else if(result.animals.includes('aster')) this.show('Aster whale recorded','Aster hull unlocked. Choose it in the pause menu.',6)
     else if(site) this.show(site.name+' surveyed',tally+(names.length?' · '+names.length+' new species':''),4)
-    else if(names.length) this.show(names.length===1?'New species':names.length+' new species',names.join(' · '),4)
+    else if(names.length) this.show(names.length===1?'New species':names.length+' new species',names.length>2?'Added to your field log':names.join(' · '),4)
+    else if(survey.trackingCall) this.show('Whale song','Follow the call and ping within '+SPECIES_RANGE+' m')
+    else if(survey.tracking) this.show('Wildlife signal','Follow the marker and ping within '+SPECIES_RANGE+' m')
     else if(survey.next) this.show(survey.next.name,Math.round(survey.next.position.distanceTo(survey.origin))+' m away · Scan within '+SITE_RANGE+' m')
     else this.show('Sonar clear','No new contacts in scan range')
     if(names.length||site) byId('new').hidden=false
@@ -179,42 +196,65 @@ export class Instruments {
 
   update(pilot:Pilot,sub:Kestrel,survey:Survey,camera:PerspectiveCamera,animals:Sighting[],time:number,keys:Set<string>){
     if(this.root.hidden)return
-    if(this.toast.classList.contains('active') && performance.now()>this.noticeUntil) this.toast.classList.remove('active')
     const p=pilot.position
-    const next=survey.next
-    const near=survey.nearest(p)
-    const scannable=near && near.position.distanceToSquared(p)<=SITE_RANGE**2
-    const target=scannable?near:next
+    // HUD units differ from canvas pixels on high-resolution monitors.
+    const w=this.root.clientWidth,h=this.root.clientHeight
+    if(pilot.obstructed<.2) this.warned=false
+    if(pilot.obstructed>1.3&&!this.warned&&!pilot.atEdge&&!this.noticeUntil) {
+      this.show('Path blocked','Change depth or steer around the obstacle.',2.6)
+      this.warned=true
+    }
+    const {point:target,near,heard}=survey.guidance(p,animals)
     const yaw=sub.viewHeading
-    const inRange=!!(scannable && survey.charge===1)
+    const inRange=!!((near||heard) && survey.charge===1)
     this.prompt.hidden=!inRange
-    if(inRange) label(this.prompt.querySelector('span')!, 'Scan '+near!.name)
-    this.marker.hidden=!target || !!scannable
-    if(target && !this.marker.hidden){
+    if(inRange) label(this.prompt.querySelector('span')!,heard?(target?.id==='aster'?'Identify the call':'Identify wildlife'):'Scan '+near!.name)
+    if(!target) this.marker.hidden=true
+    else {
       projected.copy(target.position).project(camera)
-      const w=innerWidth,h=innerHeight
       const range=p.distanceTo(target.position), dz=target.position.y-p.y
       const px=projected.x,py=-projected.y
-      const rear=projected.z>1||projected.z< -1
-      const off=rear || Math.abs(px)>.86 || py<-.67 || py>.65 || (Math.abs(px)>.62 && py>.43)
+      const rear=!Number.isFinite(px+py)||projected.z>1||projected.z< -1
+      const limit=Math.min(.86,1-68/w)
+      const top=Math.max(-.67,2*(w<760&&h>590?150:86)/h-1)
+      const off=rear || Math.abs(px)>limit || py<top || py>.65 || (Math.abs(px)>.62 && py>.43)
+      // The ping can succeed while the site is still below the keel. Keep
+      // a bearing to tap until the pilot can see what they're recording.
+      this.marker.hidden=!!(near || heard) && (range<4 || (!off && Math.abs(dz)<7))
       let x=px,y=py
       if(off) {
         const angle=wrapAngle(bearing(p,target.position)-yaw)
-        x=rear?(angle<0?-.86:.86):clamp(px,-.86,.86)
-        y=rear?clamp(-dz/range*.72,-.55,.55):clamp(py,-.64,.52)
+        x=rear?(angle<0?-limit:limit):clamp(px,-limit,limit)
+        y=rear?clamp(-dz/Math.max(.01,range)*.72,top,.55):clamp(py,top,.52)
         if(Math.abs(x)>.62) y=Math.min(.35,y)
         this.marker.style.setProperty('--angle',Math.atan2(rear?y:py-y,rear?x:px-x)+'rad')
+      }
+      if(sub.sub.root.visible) {
+        // Float the tag above the sail when looking straight at the objective.
+        // Widen the exclusion area on portrait displays and when zoomed in.
+        const width=clamp( .33 / (camera.aspect * sub.zoom),.18,.54)
+        const lift=1-smooth(width,width+.17,Math.abs(x))
+        const hull=sub.sub.root
+        mast.set(.41,1.94,.22).applyQuaternion(hull.quaternion).add(hull.position).project(camera)
+        const ceiling=Math.min(-mast.y-94/h,-.13-.19*(1-smooth(17,35,range)))
+        if(ceiling<top && y>ceiling && lift>.5) {
+          x=(x<0?-1:1)*Math.min(limit,width+.1)
+        } else y-=lift*Math.max(0,y-Math.max(top,ceiling))
       }
       this.marker.classList.toggle('off',off)
       this.marker.classList.toggle('visited',survey.found.has(target.id))
       this.marker.style.transform='translate3d('+Math.round((1+x)*w*.5)+'px,'+Math.round((1+y)*h*.5)+'px,0)'
-      label(this.target,target.name)
-      label(this.range,(Math.abs(dz)>8?(dz>0?'↑ ':'↓ '):'')+Math.round(range)+' m')
+      label(this.target,'name' in target?target.name:target.id==='aster'?'Whale song':'Wildlife signal')
+      const depth=Math.abs(dz)>6?(dz>0?'↑':'↓')+Math.round(Math.abs(dz))+' m':''
+      label(this.range,off&&depth?depth:Math.round(range)+' m'+(depth?'  '+depth:''))
     }
-    if(time-this.lastTick<1/30) return
+    this.root.classList.toggle('pilot',sub.inCabin)
+    this.root.classList.toggle('watching',sub.watching)
+    byId('reticle').hidden=!sub.inCabin
+    if(time>this.lastTick && time-this.lastTick<1/30) return
     this.lastTick=time
+    this.echoes.update(survey,camera,animals,p,w,h)
     for(const k of this.keycaps) k.classList.toggle('on',keys.has('Key'+k.textContent))
-    byId('reticle').hidden=!sub.firstPerson
     byId('boundary').hidden=!pilot.atEdge
     label(byId('region'),zone(p.x,p.z,p.y))
     label(byId('depth'),(-p.y).toFixed(1))
