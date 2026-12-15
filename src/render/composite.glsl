@@ -47,11 +47,37 @@ vec3 fxaa(vec2 uv) {
   float y=dot(b,l);
   return (y<lo||y>hi)?a:b;
 }
+// Do not smear a sunbeam from the far side of a fish across its silhouette.
+vec3 lightVolume(vec2 uv, float depth) {
+  vec2 size=vec2(textureSize(shafts,0));
+  vec2 coord=uv*size-.5;
+  vec2 origin=floor(coord);
+  vec2 f=fract(coord);
+  vec3 sum=vec3(0.);
+  float weights=0.;
+  float target=min(75.,depth);
+  for(int x=0;x<2;x++) for(int y=0;y<2;y++) {
+    vec2 k=vec2(float(x),float(y));
+    vec4 sampleLight=texture(shafts,(origin+k+.5)/size);
+    vec2 w=mix(1.-f,f,k);
+    float gap=(sampleLight.a*75.-target)/(.66+.052*target);
+    float weight=w.x*w.y/(1.+gap*gap);
+    sum+=sampleLight.rgb*weight;
+    weights+=weight;
+  }
+  return sum/max(.12,weights);
+}
 void main(){
   vec2 uv = vUv;
   float z = zDistance(uv);
-  vec3 col = fxaa(uv)*occlusion(uv,z);
-  col += texture(shafts,uv).rgb;
+  #ifdef SOFTWARE
+    // Let the hardware's bilinear sampler reconstruct the shafts on this
+    // path. Avoid the full-resolution multi-tap filters on a CPU rasterizer.
+    vec3 col = texture(picture,uv).rgb+texture(shafts,uv).rgb;
+  #else
+    vec3 col = fxaa(uv)*occlusion(uv,z);
+    col += lightVolume(uv,z);
+  #endif
   col += texture(halos,uv).rgb*.41;
   // A soft photographic shoulder keeps detail in the luminous surface.
   col = max(col-.022,vec3(0.))*1.065;

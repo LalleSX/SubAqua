@@ -39,34 +39,34 @@ export function inChart(x: number, z: number, padding = 0) {
   return Math.hypot(x, z - CENTER_Z) < RADIUS - padding
 }
 
-function site(id: string, name: string, x: number, z: number, altitude: number, hint: string, note: string) {
+function site(id: string, name: string, x: number, z: number, altitude: number, phrase: [number,number,number], hint: string, note: string) {
   const y = seabed(x, z) + altitude
-  return { id, name, position: new Vector3(x, y, z), hint, note, region: zone(x, z, y) }
+  return { id, name, position: new Vector3(x, y, z), phrase, hint, note, region: zone(x, z, y) }
 }
 
 export const sites = [
-  site('arch', 'Coral Arch', 1, -32, 7.4,
+  site('arch', 'Coral Arch', 1, -32, 7.4, [7, 12, 16],
     'Follow the sand channel beneath the arch.',
     'The pillars look like separate islands from above. Down here, a garden of fans and sponges connects them. I switched off the motors and heard three notes in the stone.'),
-  site('forest', 'Lantern Grove', 69, 48, 7,
+  site('forest', 'Lantern Grove', 69, 48, 7, [19, 16, 14],
     'Look for golden lights among the long kelp fronds.',
     'Tiny lanterns cling to the kelp. In the gaps between waves their light moves from stalk to stalk, repeating the rhythm of a distant call.'),
-  site('temple', 'The Sun Court', -105, 19, 5,
+  site('temple', 'The Sun Court', -105, 19, 5, [12, 7, 9],
     'Find the open court between the marble columns.',
     'A mosaic on the floor shows seven stars circling an eighth. The same pattern appears in the marks on the survey chart.'),
-  site('wreck', 'The Marigold', 91, -43, 9.5,
+  site('wreck', 'The Marigold', 91, -43, 9.5, [4, 7, 2],
     'Approach the deck of the lost research ship.',
     'Her deck is a reef now. The last entry on the bridge reads “The signal is coming from below the shelf.” The clock stopped a minute later.'),
-  site('bones', 'Whalefall', -105, -89, 6,
+  site('bones', 'Whalefall', -105, -89, 6, [0, 4, 7],
     'Descend to the giant ribs under the whale route.',
     'A whale glided overhead as the sonar swept the ribs. It answered the echo with a long falling note that made the whole cabin hum.'),
-  site('bloom', 'Moonbell Drift', -34, -136, 13,
+  site('bloom', 'Moonbell Drift', -34, -136, 13, [9, 14, 16],
     'Dive into the drifting constellation of moonbells.',
     'Thousands of threads light up as a wave passes through the colony. Their pulses carry the same three notes across the dark.'),
-  site('vents', 'The Chimneys', 89, -143, 9,
+  site('vents', 'The Chimneys', 89, -143, 9, [19, 21, 16],
     'Trace the rising bubbles down to their source.',
     'The glowing cracks follow a perfect arc under the vents. When the current slows I can see the edge of a buried metal ring.'),
-  site('orrery', 'The Orrery', 11, -207, 11,
+  site('orrery', 'The Orrery', 11, -207, 11, [14, 7, 12],
     'Descend into the rift and pass between the rings.',
     'Enormous bearings turn without a sound. Each one answers a different frequency. The whole valley seems to be part of a single instrument.'),
 ]
@@ -81,6 +81,7 @@ export const species = {
   whale: { name: 'Blueback whale', note: 'Light rolls down a back the length of a ship. A low call lingers long after the tail disappears.' },
   jelly: { name: 'Moonbell', note: 'The bells pulse in loose synchrony. Each one leaves a faint trail of blue as it climbs.' },
   lantern: { name: 'Lanternfish', note: 'A line of lights hangs below each fish. From underneath they look like a patch of starry sky.' },
+  aster: { name: 'Aster whale', note: 'The missing voice. Every point of light along its back matches a note from the chart. As it passes overhead, the instrument in the rift sings back.' },
 }
 export type Species = keyof typeof species
 export type Sighting = { id: Species, position: Vector3 }

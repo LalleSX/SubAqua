@@ -12,7 +12,10 @@ uniform mat4 sunlight;
 uniform mat4 viewRay;
 uniform float shadowTexel;
 uniform float chorus;
-uniform vec3 beacon;
+uniform float night;
+uniform vec4 pools[2];
+uniform vec3 lights[2];
+uniform vec4 waterTint;
 
 vec3 rayAt(vec2 uv) { return normalize((viewRay * vec4(uv * 2. - 1., 1., 1.)).xyz); }
 float noise(vec2 p) { return texture(tide,p).r; }
@@ -21,10 +24,16 @@ float shallow(float y) { return smoothstep(-85., -9., y); }
 vec2 seaUV(vec3 p) { return p.xz - p.y * (sun.xz/sun.y); }
 float caustics(vec2 uv) {
   vec2 p = uv * .078;
+  #ifdef SOFTWARE
+    return texture(tide,p+time*.013).a;
+  #elif defined(LOW)
+    return .6*texture(tide,p+time*.013).a+.34*texture(tide,p.yx*1.28-time*.01).a;
+  #else
   vec2 offset = texture(tide,p * .65 + time * .004).gb - .5;
   float c = texture(tide,p + offset * .058 + vec2(.021,-.013)*time).a;
   float d = texture(tide,p.yx * 1.28 - offset * .044 - vec2(.014,.019)*time).a;
   return (c * .66 + d * .45) * (.44 + .90 * noise(uv * .032 - time*.006));
+  #endif
 }
 float inSun(vec3 pos) {
   vec3 proj = (sunlight * vec4(pos,1.)).xyz * .5 + .5;
@@ -33,6 +42,9 @@ float inSun(vec3 pos) {
   return step(proj.z-.0004, texture(shadow,proj.xy).x);
 }
 float softShadow(vec3 pos, vec3 n) {
+  #ifdef LOW
+    return inSun(pos+n*.16);
+  #else
   vec3 proj = (sunlight * vec4(pos + n * .075,1.)).xyz * .5 + .5;
   vec2 edge = abs(proj.xy-.5);
   if (max(edge.x,edge.y) > .495) return 1.;
@@ -46,6 +58,7 @@ float softShadow(vec3 pos, vec3 n) {
     lit += w.x*w.y * step(proj.z-bias,texture(shadow,(floor(s)+.5+k)*shadowTexel).x);
   }
   return lit/9.;
+  #endif
 }
 vec3 waterColor(vec3 ray) {
   float depth = -cameraPosition.y;
@@ -55,14 +68,23 @@ vec3 waterColor(vec3 ray) {
   blue += vec3(.045,.23,.21) * glare;
   vec3 deep = mix(vec3(.008,.025,.089),vec3(.043,.16,.34),up);
   vec3 abyss = mix(vec3(.014,.010,.052), vec3(.048,.076,.197),up);
-  return mix(mix(blue, deep, smoothstep(13.,63.,depth)), abyss, smoothstep(62.,104.,depth));
+  vec3 water = mix(mix(blue, deep, smoothstep(13.,63.,depth)), abyss, smoothstep(62.,104.,depth));
+  vec3 moon = mix(vec3(.022,.021,.104), vec3(.034,.145,.38), pow(up,1.42));
+  moon += vec3(.09,.26,.4)*glare*glare;
+  water = mix(water,moon,night*(1.-smoothstep(41.,89.,depth)));
+  return water * (1.-waterTint.a*.86) + waterTint.rgb*(.18+.86*up)*(1.-.49*night*shallow(-depth));
 }
 vec3 waterFog(vec3 color, vec3 pos) {
   vec3 path = pos - cameraPosition;
   float d = length(path);
   float depth = smoothstep(30.,95., -pos.y);
   float t = max(0.,d-4.) * (.017 + .0013 * min(d,28.)) * (1.-depth*.26);
-  vec3 trans = exp(-t * vec3(1.35,.96,.89));
+  #if defined(EMITTER)
+    t *= .51+.49*smoothstep(42.,86.,d);
+  #elif defined(RUIN)
+    t *= .69+.31*smoothstep(36.,82.,d);
+  #endif
+  vec3 trans = exp(-t * vec3(1.26,.96,.89));
   vec3 fog = waterColor(path/max(.01,d));
   return mix(fog, color, trans);
 }

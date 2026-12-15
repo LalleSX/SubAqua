@@ -4,7 +4,6 @@ import {
 import { Ocean } from './ocean.ts'
 import type { Kestrel } from './kestrel.ts'
 import { random, TAU, clamp, smooth } from '../world/math.ts'
-import { sites } from '../world/chart.ts'
 
 const vertex = `
 attribute vec3 data;
@@ -60,6 +59,7 @@ export class Plankton {
   private positions = new Float32BufferAttribute(new Float32Array(4000*3),3)
   private colors = new Float32BufferAttribute(new Float32Array(4000*3),3)
   private params = new Float32BufferAttribute(new Float32Array(4000*3),3)
+  vents: Vector3[]=[]
   glows: { p: Vector3, size: number, tint: number, light: number }[]=[]
 
   constructor(ocean: Ocean) {
@@ -81,6 +81,8 @@ export class Plankton {
   update(ocean: Ocean, sub: Kestrel, throttle: number, dt:number, t:number) {
     const eye=ocean.camera.position
     const engine=sub.sub.root
+    const {night,radius,pulse}=ocean.uniforms
+    const glow=night.value
     this.count=0
     this.material.uniforms.height.value = ocean.renderer.domElement.height*.94
     const wrap=(v:number)=>v-Math.floor(v/56+.5)*56
@@ -91,7 +93,15 @@ export class Plankton {
       const d=Math.hypot(x,y,z)
       if(d>27||d<1.4||y+eye.y>-.36) continue
       const intensity=(.24+.17*Math.sin(f.t+t*.8))*(1-smooth(8,27,d))*smooth(1.4,5,d)
-      this.put(x+eye.x,y+eye.y,z+eye.z,f.r,0,intensity,0xb7faff)
+      const px=x+eye.x,py=y+eye.y,pz=z+eye.z
+      if(glow>0) {
+        // Disturbed plankton flash as the pulse reaches them and fade behind
+        // it. Measure the wave from its launch point even if the sub turns.
+        const offset=radius.value-Math.hypot(px-pulse.value.x,py-pulse.value.y,pz-pulse.value.z)
+        const wave=radius.value>0?smooth(-1,1,offset)*(1-smooth(1,21,offset)):0
+        const shine=glow*(wave+.17+.39*Math.max(0,Math.sin(t*1.6+f.t))**6)
+        this.put(px,py,pz,f.r*(1+shine*2.7),0,intensity*(1+shine*5.7),f.t>4.8?0x8c87ff:0x42ebff)
+      } else this.put(px,py,pz,f.r,0,intensity,0xb7faff)
     }
     const drive=clamp(Math.abs(throttle))
     if(engine.visible) {
@@ -122,14 +132,17 @@ export class Plankton {
       b.v.y+=.36*dt
       b.v.z*=Math.exp(-dt*.48)
       b.v.x*=Math.exp(-dt*.48)
-      this.put(b.p.x+Math.sin(b.age*5+b.size*40)*.066,b.p.y,b.p.z,b.size*(1+b.age*.47),1,(1-b.age/b.life)*.97,0xa7fbff)
+      const light=glow*(1-b.age/b.life)*drive
+      const x=b.p.x+Math.sin(b.age*5+b.size*40)*.066
+      this.put(x,b.p.y,b.p.z,b.size*(1+b.age*.47),1,(1-b.age/b.life)*.97,0xa7fbff)
+      if(light>.02) this.put(x,b.p.y,b.p.z,b.size*4.2,2,light*.86,0x24eeff)
     }
 
     const sources = [[-6.15,-16,-7],[6.68,-16,-17],[1,-19,-44],[-89,-20,17],[83,-29,-45],[99,-28,-36],[12,-110,-204]]
-    const vents=sites[6].position
     for(const f of this.plumes) {
-      const vent=f.vent<3 && eye.distanceToSquared(vents)<65**2
-      const [x,y,z]=vent?[vents.x+Math.cos(f.vent*2)*6,vents.y-1,vents.z+Math.sin(f.vent*2)*6]:sources[f.vent]
+      const source=this.vents[f.vent]
+      const vent=source && eye.distanceToSquared(source)<65**2
+      const [x,y,z]=vent?source.toArray():sources[f.vent]
       const u=(f.y+t*f.speed)%1
       const p=current.set(x+f.x*(.52+u*1.88)+Math.sin(t+u*12)*.19,y+u*(vent?26:14),z+f.z*(.6+u*1.74))
       const d=eye.distanceToSquared(p)

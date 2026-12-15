@@ -17,6 +17,12 @@ export function plantReef(ocean: Ocean, ground: Terrain) {
   const coral=ocean.material('reef',{double:true})
   const types=[branches(61),branches(121,false),plates(212),sponges(88)]
   const grasses=[grass(62),grass(50,true),giantKelp(85)]
+  batch.simplify(types[0],branches(61,true,true))
+  batch.simplify(types[1],branches(121,false,true))
+  batch.simplify(types[2],plates(212,true))
+  batch.simplify(types[3],sponges(88,true))
+  batch.simplify(grasses[0],grass(62,false,true))
+  batch.simplify(grasses[1],grass(50,true,true))
   const plant=(type: number, x: number, y: number, z: number, size: number, tone: number, angle: number, lean=0)=>{
     const tint=rgb(palettes[tone][Math.floor(rng()*5)]).multiplyScalar(.91+rng()*.16)
     const w=size*(.87+rng()*.31)
@@ -68,6 +74,22 @@ export function plantReef(ocean: Ocean, ground: Terrain) {
     [0,8.8,-15.99,-10.4,1.87,0,.31,.05],[0,9.3,-14.5,-11.3,1.4,1,-.35,.17],
     [0,-9,-18.25,-13.8,1.66,3,.43,.12],[3,-7.7,-18.52,-12.1,1.3,0,.24,.1]
   ]) plant(type,x,y,z,size,tone,yaw,roll)
+
+  // Overhanging growth on each side of the arch. These attachment points
+  // are sampled from its exposed faces, leaving the central channel clear.
+  const coralRng=random(531)
+  for(const {x,y,z,front,side} of ground.archLedges) {
+    const n=front?1:-1
+    const type=coralRng()
+    const size=.64+coralRng()*.93
+    const color=side>0?0xfd5857:0xff9b37
+    if(type<.54) {
+      batch.put(types[2],coral,coralRng()>.55?color:0xff7091,49,x,y,z-n*.27,size,size,size,coralRng()*TAU)
+    } else {
+      const t=type>.78?3:0
+      batch.put(types[t],coral,t===3?0xb889fe:color,55,x,y,z-n*.13,size,size,size,coralRng()*.79-.4,n*.97,-side*.54)
+    }
+  }
 
   const forest=sites[1].position
   for(let i=0;i<430;i++){

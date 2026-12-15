@@ -1,8 +1,34 @@
 import { CanvasTexture, Group, Mesh, PlaneGeometry, Vector3 } from 'three'
+import { Cockpit } from './cockpit.ts'
 import { type Finish, Model } from './model.ts'
-import type { Ocean } from './ocean.ts'
-import { TAU, clamp, damp, mix } from '../world/math.ts'
+import { rgb, type Ocean } from './ocean.ts'
+import { TAU, clamp, damp, mix, smooth, wrapAngle } from '../world/math.ts'
+import { bearing, seabed } from '../world/chart.ts'
 import type { Bathymetry, Pilot } from '../world/navigation.ts'
+
+export const finishes=[
+  {id:'sunbeam',name:'Sunbeam',body:0xffac07,pods:0xffc117,trim:0xe57902},
+  {id:'coral',name:'Coral',body:0xfb4133,pods:0xff7652,trim:0xb12a22},
+  {id:'lagoon',name:'Lagoon',body:0x12d4b8,pods:0x53efdd,trim:0x078178},
+  {id:'glacier',name:'Glacier',body:0xe0f3ff,pods:0xbcd8ed,trim:0x2d679a},
+  {id:'aster',name:'Aster',body:0x1b3c9f,pods:0x128cc2,trim:0xffb93c}
+]
+
+// Model-space flecks stay fixed to the enamel. Light travels from the bow
+// to the stern, following the rhythm and gold markings of the Aster whale.
+const starlight=`
+  if(emission>0.) {
+    vec3 q=localPos;
+    float flow=.5+.5*cos(time*2.35-q.z*4.8);
+    float stars=noise(vec2(q.z,q.y)*7.+abs(q.x)*3.2);
+    float pinstripe=.35+.16*sin(4.3*q.z+q.x*q.x);
+    float curve=1.-smoothstep(.01,.04,abs(q.y-pinstripe));
+    float gold=max(curve,smoothstep(.72,.83,stars)*(.66+.34*flow));
+    paint=mix(paint,vec3(.11,.85,1.),.39*stars+.2*fresnel);
+    paint=mix(paint,vec3(1.,.72,.23),gold);
+    glow+=.14*flow+.39*fresnel+1.4*gold;
+  }
+`
 
 function stencil(ocean: Ocean, text: string) {
   const img = document.createElement('canvas')
@@ -26,7 +52,10 @@ function buildSub(ocean: Ocean) {
   const led=ocean.material('emitter',{emission:2.08})
   const lamps=ocean.material('emitter',{emission:2.8})
   const cool=ocean.material('emitter',{emission:1.55})
-  const gold: Finish=[enamel,0xffac07], lemon: Finish=[enamel,0xffc117], amber: Finish=[painted,0xe57902]
+  const body=ocean.material('machine',{gloss:.39,pattern:starlight})
+  const pods=ocean.material('machine',{gloss:.39,pattern:starlight})
+  const trim=ocean.material('machine',{gloss:.13})
+  const gold: Finish=[body,0xffffff], lemon: Finish=[pods,0xffffff], amber: Finish=[trim,0xffffff]
   const white: Finish=[enamel,0xfff0cc], steel: Finish=[metal,0x597789], silver: Finish=[metal,0xadc2c0]
   const black: Finish=[painted,0x0b1522], slate: Finish=[painted,0x1e3040], rubber: Finish=[painted,0x060e15]
   const glassBlue: Finish=[glass,0x0d3345], neon: Finish=[cool,0x39f6ff], signal: Finish=[led,0xff3020]
@@ -135,25 +164,66 @@ function buildSub(ocean: Ocean) {
   decal.rotation.x=-Math.PI*.5+.309
   root.add(decal)
   model.finish(root)
-  return {root, fans, lamps}
+  return {root, fans, lamps,body,pods,trim}
 }
 
-const desired = new Vector3(), backward = new Vector3(), offset = new Vector3()
+const desired = new Vector3(), backward = new Vector3()
 export class Kestrel {
   sub: ReturnType<typeof buildSub>
+  finish=finishes[0]
   orbit = 0
   elevation = 0
   zoom = 1
   firstPerson = false
+  cockpit?: Cockpit
   lights = true
   reveal = 1
   private arm = 1
+  private clearance = 0
+  private tight = false
+  get inCabin() { return this.firstPerson||this.tight }
   private lastHeading = 0
   private bank = 0
+  private subject?:Vector3
+  private watchTime=0
+  private pan=0
+  private tilt=0
+  private framing=0
+
+  watch(point?:Vector3) {
+    this.subject=point
+    this.watchTime=point?11:0
+  }
+  get watching() {return !!this.subject}
+
+  // Keep the helm fixed during a wildlife observation. Pan on the shorter
+  // arc, leave room for both silhouettes, then ease back behind the boat.
+  private track(pilot:Pilot,dt:number) {
+    if(this.subject && (this.watchTime-=dt)<=0)this.watch()
+    const p=pilot.position,q=this.subject
+    const yaw=q?wrapAngle(bearing(p,q)-pilot.heading):0
+    const tilt=q?Math.atan2(q.y-p.y,Math.hypot(q.x-p.x,q.z-p.z))-pilot.pitch:0
+    const error=wrapAngle(yaw-this.pan)
+    const rate=q?2.45:3.74
+    this.pan=wrapAngle(this.pan+clamp(damp(0,error,5.25,dt),-rate*dt,rate*dt))
+    this.tilt=damp(this.tilt,tilt,4.2,dt)
+    this.framing=damp(this.framing,q?1:0,3.8,dt)
+    if(!q&&Math.abs(this.pan)+Math.abs(this.tilt)+this.framing<.0005)this.pan=this.tilt=this.framing=0
+  }
 
   constructor(ocean: Ocean) {
     this.sub = buildSub(ocean)
+    this.setPaint(this.finish.id,false)
     ocean.dynamic.add(this.sub.root)
+  }
+
+  setPaint(id:unknown,unlocked:boolean) {
+    this.finish=finishes.find(f=>f.id===id&&(unlocked||f.id!=='aster'))??finishes[0]
+    for(const part of ['body','pods','trim'] as const) {
+      const {uniforms}=this.sub[part]
+      uniforms.base.value.copy(rgb(this.finish[part]))
+      uniforms.emission.value=this.finish.id==='aster'?.21:0
+    }
   }
 
   update(ocean: Ocean, pilot: Pilot, bed: Bathymetry, dt: number, time: number, still: boolean) {
@@ -175,27 +245,64 @@ export class Kestrel {
     fans[0].rotation.z += (1.1 + pilot.drive*18)*dt
     fans[1].rotation.z = -fans[0].rotation.z
 
-    const angle = pilot.heading+this.orbit
-    const camPitch = clamp(pilot.pitch + this.elevation,-1.38,1.38)
-    const vertical = this.firstPerson ? camPitch : camPitch-.279
-    backward.set(-Math.sin(angle)*Math.cos(vertical),-Math.sin(vertical),Math.cos(angle)*Math.cos(vertical))
-    const aspect = camera.aspect
-    const distance = this.zoom * 11.67 * (aspect<.85?mix(1.47,1,clamp((aspect-.4)/.45)):1)
-    desired.copy(pilot.position).addScaledVector(backward,distance)
-    const reach=bed.cameraReach(pilot.position,desired)
-    this.arm=Math.min(reach, damp(this.arm,reach,5,dt))
-    if (this.firstPerson) {
+    this.track(pilot,dt)
+    const angle = pilot.heading+this.orbit+this.pan
+    const camPitch = clamp(pilot.pitch + this.elevation+this.tilt,-1.38,1.38)
+    if (!this.firstPerson) {
+      const p=pilot.position
+      const portrait=1-smooth(.4,.91,camera.aspect)
+      const surface=1-smooth(1.7,6.6,-p.y)
+      const lengthWanted=this.zoom*mix(12.54,11.67,this.reveal)*(1+portrait*.36)*(1-surface*.16)
+      // Shorten the boom on a steep descent before pushing the lens against
+      // the surface. Keep enough distance to fit both nacelles on screen.
+      const above=(-.55-p.y)/Math.max(.01,Math.sin(.21-camPitch))
+      const distance=mix(lengthWanted,Math.min(lengthWanted,Math.max(above,9.25*(1+portrait*.36))),
+        smooth(.14,.55,-camPitch))
+      const x=-Math.sin(angle), z=Math.cos(angle)
+      const vertical=Math.max(-1.5,camPitch-mix(.425,.279,this.reveal)-.22*this.framing)
+      const probe=(angle:number)=>{
+        angle=clamp(angle,-1.47,1.27)
+        const ahead=Math.cos(angle)*distance
+        const floor=seabed(p.x+x*ahead,p.z+z*ahead)+.97
+        const lift=clamp(-Math.sin(angle)*distance,Math.min(floor-p.y,distance*.68),-.55-p.y)
+        const v=-Math.asin(lift/distance)
+        backward.set(x*Math.cos(v),-Math.sin(v),z*Math.cos(v))
+        desired.copy(p).addScaledVector(backward,distance)
+        return bed.cameraReach(p,desired)
+      }
+      // Look over a ledge or duck under the arch before zooming in. Penalize
+      // large changes and sign reversals to prevent oscillation in a passage.
+      let reach=probe(vertical), best=reach, offset=0
+      if(reach<.87) {
+        for(const candidate of [-.21,.21,-.43,.43,-.68]) {
+          const score=probe(vertical+candidate)-.34*Math.abs(candidate)-.12*Math.abs(candidate-this.clearance)
+          if(score>best) { best=score;offset=candidate }
+        }
+      }
+      this.clearance=dt?damp(this.clearance,offset,8,dt):offset
+      if(reach<.87||Math.abs(this.clearance)>.001) reach=probe(vertical+this.clearance)
+      this.arm=dt?Math.min(reach,damp(this.arm,reach,5,dt)):reach
+      const length=distance*this.arm
+      const boom=-Math.asin(backward.y)
+      this.tight=length<(this.tight?7.2:5.7)||boom-camPitch>(this.tight?.26:.39)
+      camera.position.copy(p).addScaledVector(backward,length)
+      camera.position.y+=bob*.33
+      root.visible=!this.tight
+      const framing=mix(.22,.192,this.reveal)+portrait*.035+.036*this.framing
+      const aim=clamp(camPitch-.084,boom-.08,boom+framing)
+      camera.rotation.set(aim,-angle,this.bank*.055,'YXZ')
+    }
+    if(this.inCabin) {
+      // Look through the canopy when a rock or the surface blocks the view.
+      // Restore chase view automatically when the boom has room again.
       camera.position.copy(root.position).addScaledVector(uniforms.forward.value,.56)
       camera.position.y+=.21
       root.visible=false
       camera.rotation.set(camPitch,-angle,this.bank*.42,'YXZ')
-    } else {
-      offset.copy(backward).multiplyScalar(distance*this.arm)
-      camera.position.copy(pilot.position).add(offset)
-      camera.position.y+=bob*.33
-      root.visible = offset.length()>4.1
-      camera.rotation.set(camPitch-.087,-angle,this.bank*.055,'YXZ')
-    }
+      this.cockpit??=new Cockpit(ocean)
+      this.cockpit.root.visible=true
+      this.cockpit.update(ocean,pilot,this.lights,dt,time)
+    } else if(this.cockpit) this.cockpit.root.visible=false
     this.lastHeading = angle
     camera.updateMatrixWorld()
   }

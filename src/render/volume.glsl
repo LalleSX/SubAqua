@@ -35,6 +35,7 @@ void main() {
     lamp += lampLight(p)*exp(-t*.047);
   }
   vec3 col = day * beam * delta * vec3(.071,.113,.108) * (.33+2.35*pow(nearSun,3.));
-  col += vec3(.81,1.,1.) * lamp * delta * mix(.076,.043,day);
-  gl_FragColor = vec4(col,dist/75.);
+  col *= mix(vec3(1.),vec3(.27,.32,.61),night);
+  col += vec3(.81,1.,1.) * lamp * delta * mix(.076,.043,day*(1.-night)) * mix(.43,1.,smoothstep(1.,9.,length(cameraPosition-hull)));
+  gl_FragColor = vec4(col,min(1.,zDistance(vUv)/75.));
 }

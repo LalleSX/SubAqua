@@ -79,6 +79,18 @@ export const mantaMotion = `
   p.x += smoothstep(1.,5.,p.z)*.27*sin(t*.71-p.z*.7);
 `
 
+export const mantaPattern = `
+  float flank = abs(localPos.x);
+  float mask = smoothstep(.5,1.2,flank)*(1.-smoothstep(3.,4.1,flank));
+  float pattern = noise(localPos.xz*1.81);
+  float spots = smoothstep(.62,.67,pattern+.12*noise(localPos.xz*.78));
+  if(localPos.y<0.) {
+    paint *= 1.-.77*spots*mask;
+  } else {
+    paint += vec3(.08,.27,.32)*mask*(.3+.7*pattern);
+    paint += vec3(.46,.61,.66)*mask*spots;
+  }`
+
 export function whale() {
   const g=new Sculpt(), dark=0x345169, pale=0xadc2c0
   spindle(g,[[-8.3,.28,.13,-.39],[-8.18,.74,.36,-.39],[-7.6,1.09,.73,-.37],[-6.3,1.44,1.19,-.28],[-4.5,1.73,1.44,-.16],[-2.8,1.83,1.6,-.06],[-1.1,1.74,1.61],[.64,1.61,1.47],[2.18,1.38,1.31],[3.86,.99,1],[5.16,.691,.78],[6.36,.41,.58],[7.6,.27,.39],[8.49,.37,.28],[8.85,.064,.03]],34,dark,pale)
@@ -191,13 +203,17 @@ export const swim = `
 export const markings: Partial<Record<Species,string>> = {
   tang: `
     if (localPos.x*localPos.x<.012 && localPos.z>.22 && localPos.z<.34) paint *= vec3(.38,.24,.14);
-    if(paint.r>.8) glow+=.19;`,
+    if(paint.r>.8) {
+      float line=sin(localPos.y*112.+localPos.z*5.+sin(localPos.z*13.));
+      paint.g+=.072*line;
+      glow+=.21;
+    }`,
   banner: `
     float band = localPos.z - localPos.y*.38;
     if((abs(band+.304)<.076 || abs(band-.058)<.106) && localPos.y<.395) paint = vec3(.038,.061,.092);
     if(localPos.z>.145 && localPos.y<.34) paint = vec3(1.,.693,.079);`,
   lantern: `
-    float spots = smoothstep(.47,.86,cos(localPos.z*45.))*smoothstep(.032,.009,abs(localPos.y+.037));
+    float spots = smoothstep(.47,.86,cos(localPos.z*45.))*(1.-smoothstep(.009,.032,abs(localPos.y+.037)));
     glow+=spots*2.; paint=mix(paint,vec3(.17,.95,1.),spots);`
 }
 
