@@ -2,7 +2,7 @@ import { CanvasTexture, Group, Mesh, PlaneGeometry, Vector3 } from 'three'
 import { Cockpit } from './cockpit.ts'
 import { type Finish, Model } from './model.ts'
 import { rgb, type Ocean } from './ocean.ts'
-import { TAU, clamp, damp, mix, smooth, wrapAngle } from '../world/math.ts'
+import { TAU, clamp, damp, ease, mix, smooth, wrapAngle } from '../world/math.ts'
 import { bearing, seabed } from '../world/chart.ts'
 import type { Bathymetry, Pilot } from '../world/navigation.ts'
 
@@ -248,6 +248,7 @@ export class Kestrel {
     this.track(pilot,dt)
     const angle = pilot.heading+this.orbit+this.pan
     const camPitch = clamp(pilot.pitch + this.elevation+this.tilt,-1.38,1.38)
+    const lift=ease(pilot.peek)
     if (!this.firstPerson) {
       const p=pilot.position
       const portrait=1-smooth(.4,.91,camera.aspect)
@@ -299,6 +300,14 @@ export class Kestrel {
       camera.position.y+=.21
       root.visible=false
       camera.rotation.set(camPitch,-angle,this.bank*.42,'YXZ')
+    }
+    if(lift>0) {
+      // Keep the horizon in reach even if the bow was steeply pitched on ascent.
+      camera.position.y=mix(camera.position.y,1.32+bob,lift)
+      const look=clamp(.035+pilot.pitch*.34+this.elevation,-1.38,1.38)
+      camera.rotation.x=mix(camera.rotation.x,look,lift)
+    }
+    if(this.inCabin) {
       this.cockpit??=new Cockpit(ocean)
       this.cockpit.root.visible=true
       this.cockpit.update(ocean,pilot,this.lights,dt,time)

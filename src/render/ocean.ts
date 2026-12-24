@@ -9,6 +9,7 @@ import water from './water.glsl?raw'
 import meshVertex from './mesh.vert?raw'
 import meshFragment from './mesh.frag?raw'
 import sky from './sky.glsl?raw'
+import horizon from './horizon.glsl?raw'
 import volume from './volume.glsl?raw'
 import composite from './composite.glsl?raw'
 import bloom from './bloom.glsl?raw'
@@ -110,7 +111,7 @@ export class Ocean {
     this.volume = screen(water + volume, shared, { STEPS: 32 })
     this.horizontal = screen(bloom, { picture: shared.picture, pixel: { value: new Vector2() } }, { EXTRACT: 1 })
     this.vertical = screen(bloom, { picture: { value: this.blur.texture }, pixel: { value: new Vector2() } })
-    this.composite = screen(composite, shared)
+    this.composite = screen(water + horizon + composite, shared)
     this.sky.material.uniforms = this.uniforms
     // Fill only the background pixels left by the opaque pass.
     this.sky.material.depthTest=true
@@ -245,6 +246,6 @@ export class Ocean {
     renderer.setRenderTarget(this.halos)
     renderer.render(this.vertical,this.screenCamera)
     renderer.setRenderTarget(null)
-    renderer.render(this.composite,this.screenCamera)
+    renderer.render(this.composite,camera)
   }
 }

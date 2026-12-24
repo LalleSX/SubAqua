@@ -7,6 +7,7 @@ import type { Survey } from '../survey.ts'
 import { PHRASE_TIME } from '../audio.ts'
 import { heading } from '../world/math.ts'
 import { byId } from './instruments.ts'
+import { desktop } from '../desktop.ts'
 import { paintChart } from './bathymetry.ts'
 import { illustration } from './illustrations.ts'
 import './panels.css'
@@ -61,6 +62,12 @@ export class Panels {
     this.dialog.addEventListener('close',()=>{
       this.stopSong()
       actions.onPause(false)
+    })
+    desktop?.onFullscreen(()=>{
+      if(!this.dialog.open||this.page!=='pause') return
+      const focused=document.activeElement instanceof HTMLElement?document.activeElement.dataset.id:undefined
+      this.render()
+      if(focused) this.content.querySelector<HTMLButtonElement>('[data-id="'+focused+'"]')?.focus()
     })
     this.content.addEventListener('click',e=>{
       const b=(e.target as Element).closest('button')
@@ -141,8 +148,13 @@ export class Panels {
         case 'night':actions.night(true);break
         case 'camera':actions.view();this.dialog.close();return
         case 'photo':actions.photo();this.dialog.close();return
+        case 'quit':
+          actions.onChange()
+          desktop?.quit()
+          return
         case 'fullscreen':
-          if(document.fullscreenElement) void document.exitFullscreen().catch(()=>{})
+          if(desktop) desktop.setFullscreen(!desktop.fullscreen())
+          else if(document.fullscreenElement) void document.exitFullscreen().catch(()=>{})
           else void document.documentElement.requestFullscreen().catch(()=>{})
           return
       }
@@ -209,8 +221,8 @@ export class Panels {
           '<button data-id="night" aria-label="Night dive" aria-pressed="'+a.night()+'">'+
           icon(a.night()?'moon':'sun')+(a.night()?'Night':'Day')+'</button></div></div>'+
           '<div class="panel-row">'+button('camera',this.sub.firstPerson?'Chase view':'Pilot view','helm')+button('photo','Save photo','camera')+
-          (document.fullscreenEnabled?button('fullscreen','<span class="sr">Fullscreen</span>','expand','compact'):'')+'</div>'+
-          '<div class="minor-row">'+button('home','Return to reef')+button('confirm','Reset expedition')+'</div>'+
+          (desktop||document.fullscreenEnabled?button('fullscreen','<span class="sr">'+(desktop?.fullscreen()?'Windowed':'Fullscreen')+'</span>','expand','compact'):'')+'</div>'+
+          '<div class="minor-row">'+button('home','Return to reef')+button('confirm','Reset expedition')+(desktop?button('quit','Quit game'):'')+'</div>'+
           (a.limited()?'<p class="small">Storage is unavailable. Progress lasts until you close this page.</p>':'')
         break
       case 'confirm':
@@ -220,11 +232,12 @@ export class Panels {
         break
       case 'help':
         this.content.innerHTML=this.header('Pilot controls','Kestrel 07')+
-          '<p>Tap the gold marker to turn toward it. Ping within '+SITE_RANGE+' m of a site to survey it. Each ping records wildlife within '+SPECIES_RANGE+' m. Use the chart to change course.</p>'+
+          '<p>Hold Rise at the surface to peek above the waves. Release to look underwater again. Tap the gold marker to turn toward it. Ping within '+SITE_RANGE+' m of a site to survey it. Each ping records wildlife within '+SPECIES_RANGE+' m. Use the chart to change course.</p>'+
           '<div class="help-grid">'+(this.gamepadHelp?controllerLegend:legend).map(([key,title])=>
             '<div><span>'+key.split(/ (?=[A-Z]{1,2}$)/).map(k=>'<kbd>'+k+'</kbd>').join('')+'</span>'+title+'</div>').join('')+'</div>'+
           '<p class="small">'+(this.gamepadHelp?'In menus, use the D-pad to move, A to select and B to close. The bumpers step through all choices. Use A to cycle graphics quality.':
-            'On touchscreens, push the stick beyond its rim to boost. Drag the water to aim, change depth with the arrows and tap sonar to scan.')+'</p>'+
+            (desktop?'While you dive the mouse steers directly, and Esc pauses to free the pointer. F11 or Alt+Enter switches between fullscreen and a window.':
+            'On touchscreens, push the stick beyond its rim to boost. Drag the water to aim, change depth with the arrows and tap sonar to scan. In fullscreen the mouse steers directly, and Esc pauses to free the pointer.'))+'</p>'+
           '<div class="panel-row">'+button('resume','Resume dive',undefined,'primary')+button('input-guide',this.gamepadHelp?'Keyboard':'Gamepad')+button('pause','Settings')+'</div>'
         break
       case 'map':

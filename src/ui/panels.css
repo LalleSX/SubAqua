@@ -28,7 +28,7 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
   align-items:center;
   gap:10px;
 }
-.overline svg { width:27px; height:26px; }
+.overline svg { width:34px; height:24px; }
 #panel h1 { font-size:clamp(30px,2.4vw,40px); margin:7px 0 17px; line-height:1.13; letter-spacing:-.043em; font-weight:600; }
 #panel h1:focus { outline:none; }
 #panel h2 { font-size:24px; margin:9px 0; letter-spacing:-.026em; }

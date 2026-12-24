@@ -1,5 +1,223 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <circle cx="32" cy="32" r="32" fill="#062739"/>
-  <path d="M7 25C21 9 44 14 56 26 45 21 42 39 25 36L12 34C30 31 32 28 35 25 24 27 17 20 7 25Z" fill="#63f5db"/>
-  <path d="M12 40c26 6 29-8 43-9-21 8-18 25-43 9Z" fill="white"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <clipPath id="badge">
+      <circle cx="64" cy="64" r="62.5"/>
+    </clipPath>
+    <radialGradient id="sea" cx="68" cy="20" r="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#17748e"/>
+      <stop offset=".36" stop-color="#0a3f57"/>
+      <stop offset=".76" stop-color="#041f32"/>
+      <stop offset="1" stop-color="#02111e"/>
+    </radialGradient>
+    <linearGradient id="ray1" x1="78" y1="0" x2="36" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a8fff5" stop-opacity=".22"/>
+      <stop offset=".58" stop-color="#6dffe6" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#6dffe6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ray2" x1="110" y1="6" x2="62" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a8fff5" stop-opacity=".16"/>
+      <stop offset=".72" stop-color="#6dffe6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="64" y1="1.5" x2="64" y2="126.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#b4fff4" stop-opacity=".62"/>
+      <stop offset=".45" stop-color="#6dffe6" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#2fa5b8" stop-opacity=".46"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="71" y1="76" x2="126" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff7c4" stop-opacity=".42"/>
+      <stop offset=".35" stop-color="#98fef0" stop-opacity=".17"/>
+      <stop offset=".85" stop-color="#6dffe6" stop-opacity=".03"/>
+      <stop offset="1" stop-color="#6dffe6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="hull" x1="48" y1="41" x2="54" y2="85" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffeb96"/>
+      <stop offset=".25" stop-color="#ffc620"/>
+      <stop offset=".68" stop-color="#f28f07"/>
+      <stop offset="1" stop-color="#b65804"/>
+    </linearGradient>
+    <linearGradient id="hullSheen" x1="32" y1="44" x2="72" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff9db" stop-opacity=".1"/>
+      <stop offset=".45" stop-color="#fff9db" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#fff9db" stop-opacity=".1"/>
+    </linearGradient>
+    <linearGradient id="podTop" x1="48" y1="33" x2="50" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe17d"/>
+      <stop offset=".55" stop-color="#f8a710"/>
+      <stop offset="1" stop-color="#cb6905"/>
+    </linearGradient>
+    <linearGradient id="nacelle" x1="48" y1="69" x2="48" y2="83" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffdc70"/>
+      <stop offset=".46" stop-color="#f8a40e"/>
+      <stop offset="1" stop-color="#b95c05"/>
+    </linearGradient>
+    <radialGradient id="domeGlass" cx="72" cy="56" r="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e3fffa"/>
+      <stop offset=".23" stop-color="#5ff4e1"/>
+      <stop offset=".56" stop-color="#118293"/>
+      <stop offset=".88" stop-color="#052f42"/>
+      <stop offset="1" stop-color="#021926"/>
+    </radialGradient>
+    <radialGradient id="sideGlass" cx="55.2" cy="57.2" r="7" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#b4fff6"/>
+      <stop offset=".42" stop-color="#1898a6"/>
+      <stop offset="1" stop-color="#031e2c"/>
+    </radialGradient>
+    <linearGradient id="skidMetal" x1="34" y1="84" x2="72" y2="95" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8eb0be"/>
+      <stop offset=".5" stop-color="#58798a"/>
+      <stop offset="1" stop-color="#354f5e"/>
+    </linearGradient>
+    <radialGradient id="lampGlow" cx="72.5" cy="76" r="7" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fffef0" stop-opacity=".9"/>
+      <stop offset=".4" stop-color="#ffe78f" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#ffe78f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="strobeGlow" cx="46.2" cy="34.4" r="4.8" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff6b52" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#ff4632" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="thrusterGlow" cx="31" cy="76" r="11" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#92fff0" stop-opacity=".6"/>
+      <stop offset=".55" stop-color="#3debd8" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#3debd8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="keelAmbient" cx="55" cy="96" r="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#010a12" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#010a12" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Crisp thin outer rim -->
+  <circle cx="64" cy="64" r="64" fill="#041928"/>
+
+  <!-- Clipped ocean medallion interior -->
+  <g clip-path="url(#badge)">
+    <circle cx="64" cy="64" r="62.5" fill="url(#sea)"/>
+
+    <!-- Subtle sunlit caustic shafts from the surface -->
+    <polygon points="62,-2 92,-2 48,112 16,112" fill="url(#ray1)"/>
+    <polygon points="96,-2 120,-2 80,112 56,112" fill="url(#ray2)"/>
+
+    <!-- Delicate surface ripple arc near top -->
+    <path d="M22 14 Q64 25 106 14" stroke="#a6fff4" stroke-opacity=".13" stroke-width="1.4" stroke-linecap="round"/>
+
+    <!-- Subtle concentric radar / sonar rings -->
+    <circle cx="64" cy="64" r="55.5" stroke="#6dffe6" stroke-opacity=".13" stroke-width="1.1"/>
+    <circle cx="64" cy="64" r="41.5" stroke="#6dffe6" stroke-opacity=".07" stroke-width="1" stroke-dasharray="2.4 5"/>
+    <!-- Cardinal instrument ticks -->
+    <path d="M64 8.5v4.5M64 115v4.5M8.5 64h4.5M115 64h4.5" stroke="#6dffe6" stroke-opacity=".28" stroke-width="1.25" stroke-linecap="round"/>
+
+    <!-- Soft headlamp beam fanning forward -->
+    <path d="M71 72.5 L128 65 L128 110 L70 79.5 Z" fill="url(#beam)"/>
+
+    <!-- Ambient bioluminescent plankton motes -->
+    <circle cx="24" cy="39" r="1.35" fill="#8efff0" fill-opacity=".5"/>
+    <circle cx="31" cy="28" r=".95" fill="#8efff0" fill-opacity=".32"/>
+    <circle cx="99" cy="30" r="1.25" fill="#ffd97d" fill-opacity=".48"/>
+    <circle cx="106" cy="96" r="1.05" fill="#8efff0" fill-opacity=".32"/>
+    <circle cx="28" cy="97" r="1.05" fill="#8efff0" fill-opacity=".28"/>
+
+    <!-- Soft ambient aqua glow behind the rear thruster -->
+    <circle cx="31" cy="76" r="11" fill="url(#thrusterGlow)"/>
+    <!-- Wake bubbles trailing from the nacelle -->
+    <circle cx="23.4" cy="74.8" r="2" fill="#92fff0" fill-opacity=".32" stroke="#c8fff8" stroke-opacity=".46" stroke-width=".65"/>
+    <circle cx="17.8" cy="71.4" r="1.25" fill="#92fff0" fill-opacity=".22" stroke="#c8fff8" stroke-opacity=".36" stroke-width=".55"/>
+
+    <!-- Acoustic sonar ping arcs ahead of the observation dome -->
+    <path d="M97.8 49.5a21 21 0 0 1 0 29" stroke="#6dffe6" stroke-width="2.75" stroke-linecap="round"/>
+    <path d="M104.5 43.2a29.5 29.5 0 0 1 0 41.6" stroke="#6dffe6" stroke-opacity=".48" stroke-width="2.05" stroke-linecap="round"/>
+
+    <!-- === KESTREL 07 SUBMERSIBLE (side profile, true to 3D geometry) === -->
+
+    <!-- Soft ambient depth shading beneath keel -->
+    <ellipse cx="55" cy="96" rx="32" ry="6.5" fill="url(#keelAmbient)"/>
+
+    <!-- Rear whip antenna & red tip beacon -->
+    <path d="M41.5 39 L40 24.5" stroke="#0c1c29" stroke-width="1.9" stroke-linecap="round"/>
+    <path d="M41.3 38.5 L39.8 25" stroke="#537587" stroke-width=".75" stroke-linecap="round"/>
+    <circle cx="39.9" cy="24.2" r="2.1" fill="#ff4834"/>
+    <circle cx="39.3" cy="23.6" r=".65" fill="#ffd6cc"/>
+
+    <!-- Collision strobe housing beside antenna -->
+    <circle cx="46.2" cy="34.4" r="4.8" fill="url(#strobeGlow)"/>
+    <rect x="44" y="34.2" width="4.4" height="4.4" rx="1.6" fill="#0c1c29"/>
+    <path d="M44.6 35.8h3.2v1.2a1.2 1.2 0 0 1-1.2 1.2h-.8a1.2 1.2 0 0 1-1.2-1.2Z" fill="#ff4632"/>
+    <circle cx="46.2" cy="34.3" r="1.35" fill="#ff7360"/>
+
+    <!-- Tubular landing skids beneath pressure hull -->
+    <path d="M36 81.5 L38.5 89.2 M63 81.5 L60.5 89.2" stroke="#182b38" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M36 81.5 L38.5 89.2 M63 81.5 L60.5 89.2" stroke="url(#skidMetal)" stroke-width="2.1" stroke-linecap="round"/>
+    <path d="M31.5 87.2 Q33.2 91.5 38.5 91.5 L64.5 91.5 Q69.2 91.5 71 87" stroke="#0a1621" stroke-width="4.8" stroke-linecap="round"/>
+    <path d="M31.8 87.2 Q33.4 91.2 38.5 91.2 L64.5 91.2 Q69 91.2 70.7 87" stroke="url(#skidMetal)" stroke-width="2.4" stroke-linecap="round"/>
+    <line x1="37" y1="92.8" x2="66" y2="92.8" stroke="#07111a" stroke-width="2.1" stroke-linecap="round"/>
+
+    <!-- Top dorsal instrument pod & fairing -->
+    <path d="M40.5 46 L42.4 39.2 Q43.4 36.8 46.8 36.8 L60.2 36.8 Q63.6 36.8 65.2 39.6 L67.6 45.8 Z" fill="#10212f"/>
+    <path d="M42.2 44.5 L43.6 39.8 Q44.5 38.2 47.2 38.2 L59.6 38.2 Q62.3 38.2 63.6 40.3 L65.8 44.5 Z" fill="url(#podTop)"/>
+    <!-- Steel cap & recovery grab handle -->
+    <rect x="49.5" y="34.9" width="9.8" height="2.4" rx="1.2" fill="#88a8b6"/>
+    <path d="M51.2 34.9v-1.8a1 1 0 0 1 1-1h4.4a1 1 0 0 1 1 1v1.8" stroke="#314b5b" stroke-width="1.35" stroke-linecap="round"/>
+    <!-- Glowing aqua instrument slit -->
+    <rect x="46.2" y="40.5" width="9.6" height="2.6" rx="1.3" fill="#061f2b"/>
+    <rect x="47" y="41.1" width="8" height="1.4" rx=".7" fill="#6dffe6"/>
+
+    <!-- Rear dark stern hatch collar & inspection ring -->
+    <ellipse cx="26.5" cy="63.6" rx="6.8" ry="12.2" fill="#0b1824"/>
+    <ellipse cx="25.2" cy="63.6" rx="4.2" ry="9" fill="#1c303f"/>
+    <ellipse cx="24.2" cy="63.6" rx="2.6" ry="6.6" fill="#0b4658"/>
+    <path d="M23.5 58.2 A2.8 6.8 0 0 0 23.5 69" stroke="#53f5e0" stroke-width="1.5" stroke-linecap="round"/>
+
+    <!-- Primary pressure capsule -->
+    <path d="M25.5 63.6 C25.5 50.2 34.8 43 49.5 43 L68.5 43 C80.2 43 88.8 51.6 88.8 63.6 C88.8 75.6 80.2 84.2 68.5 84.2 L49.5 84.2 C34.8 84.2 25.5 77 25.5 63.6 Z" fill="url(#hull)"/>
+
+    <!-- Subtle belly cool-water bounce reflection -->
+    <path d="M31.5 75.5 C36.5 81.2 43.2 83.2 52 83.2 L67 83.2 C71 83.2 74.5 82.2 77.5 80.2" stroke="#39e0cf" stroke-opacity=".26" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Top enamel sunlit sheen -->
+    <path d="M35.5 50 C41 45.6 48 44.5 56 44.5 L66.5 44.5" stroke="url(#hullSheen)" stroke-width="2.6" stroke-linecap="round"/>
+    <!-- Dark structural collar seam near stern -->
+    <path d="M37.5 45.8 C35 51.5 34.4 57.5 34.4 63.6 C34.4 69.8 35.1 75.8 37.8 81.6" stroke="#10212f" stroke-opacity=".5" stroke-width="1.7" stroke-linecap="round"/>
+    <!-- Curved cream fairing accent following hull cross-section -->
+    <path d="M47 43.8 C44.5 48.2 43.8 52.8 43.8 57 C43.8 62.2 44.4 66.2 45.6 69.8" stroke="#fff4d2" stroke-opacity=".42" stroke-width="1.5" stroke-linecap="round"/>
+    <!-- Hull intake slats -->
+    <path d="M38.2 58.6h4.2M37.8 61.5h4.4M38 64.4h4.1" stroke="#1a2c38" stroke-opacity=".52" stroke-width="1.4" stroke-linecap="round"/>
+
+    <!-- Shoulder circular viewport -->
+    <circle cx="57" cy="59" r="7.4" fill="#0d1e2b"/>
+    <circle cx="57" cy="59" r="6.1" fill="#89a8b8"/>
+    <circle cx="57" cy="59" r="4.9" fill="url(#sideGlass)"/>
+    <path d="M54.3 56.8a3.2 3.2 0 0 1 3.6-1.2" stroke="#ffffff" stroke-opacity=".8" stroke-width="1.15" stroke-linecap="round"/>
+
+    <!-- Forward panoramic observation dome (recessed into dark chamfered bow collar) -->
+    <path d="M68.5 43.8 C81.5 43.8 90.8 52.2 90.8 63.6 C90.8 75 81.5 83.4 68.5 83.4 C65.2 83.4 64.2 80.5 64.5 76.2 C65.2 68 65.2 59.2 64.5 51 C64.2 46.7 65.2 43.8 68.5 43.8 Z" fill="#0a1824"/>
+    <path d="M69.2 46.2 C79.8 46.2 88.2 53.6 88.2 63.6 C88.2 73.6 79.8 81 69.2 81 C67.1 81 66.5 78.6 66.8 74.8 C67.4 67.5 67.4 59.7 66.8 52.4 C66.5 48.6 67.1 46.2 69.2 46.2 Z" fill="#1e3444"/>
+    <path d="M69.6 47.6 C79 47.6 86.7 54.4 86.7 63.6 C86.7 72.8 79 79.6 69.6 79.6 C68.1 79.6 67.8 77.6 68 74 C68.6 67.2 68.6 60 68 53.2 C67.8 49.6 68.1 47.6 69.6 47.6 Z" fill="url(#domeGlass)"/>
+    <!-- Bottom caustic bounce reflection inside dome -->
+    <path d="M72.4 76.2 C77.8 76.8 82.8 73.4 84.4 68.4" stroke="#6dffe6" stroke-opacity=".58" stroke-width="1.5" stroke-linecap="round"/>
+    <!-- Clean curved glass specular highlight -->
+    <path d="M71.5 52.2 C75.2 50.6 79.6 51.8 82 55.2" stroke="#ffffff" stroke-opacity=".88" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="71.2" cy="56.6" r="1.35" fill="#ffffff" fill-opacity=".68"/>
+
+    <!-- Side thruster nacelle (low-slung sleek pod with iconic aqua glow ring) -->
+    <rect x="33.5" y="69.5" width="38.5" height="13" rx="6.5" fill="#0d1e2b"/>
+    <rect x="36.2" y="70.8" width="33.2" height="10.4" rx="5.2" fill="url(#nacelle)"/>
+    <rect x="44.2" y="70.8" width="3.8" height="10.4" fill="#fff4d1"/>
+    <rect x="55.6" y="70.8" width="2.6" height="10.4" fill="#132533"/>
+    <path d="M40 72.5h25.5" stroke="#fff6d6" stroke-opacity=".52" stroke-width="1.2" stroke-linecap="round"/>
+    <!-- Rear dark duct shroud + glowing aqua ring + subtle fan hub -->
+    <ellipse cx="35.6" cy="76" rx="4.4" ry="6.2" fill="#091622"/>
+    <ellipse cx="34.4" cy="76" rx="3.1" ry="4.9" fill="#05131e" stroke="#47f7e3" stroke-width="1.6"/>
+    <line x1="32.4" y1="76" x2="36.4" y2="76" stroke="#3c6070" stroke-width=".9" stroke-linecap="round"/>
+    <circle cx="34.4" cy="76" r="1.05" fill="#7c9dab"/>
+    <!-- Forward compact headlamp bezel + warm lens -->
+    <ellipse cx="69.5" cy="76" rx="3.2" ry="4.8" fill="#152836"/>
+    <ellipse cx="70.5" cy="76" rx="1.95" ry="3.1" fill="#fff9cf"/>
+    <circle cx="72.4" cy="76" r="6.2" fill="url(#lampGlow)"/>
+
+    <!-- Navigation marker on nacelle outer flank -->
+    <rect x="50.5" y="75.1" width="3.4" height="1.8" rx=".9" fill="#ff4834"/>
+
+    <!-- Outer glass rim bevel stroke -->
+    <circle cx="64" cy="64" r="61.8" stroke="url(#rimGrad)" stroke-width="1.5"/>
+  </g>
 </svg>

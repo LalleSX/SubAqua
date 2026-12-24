@@ -1,17 +1,50 @@
 {
   "name": "subaqua",
+  "productName": "SubAqua",
+  "version": "1.0.0",
+  "description": "A deep-sea exploration game",
+  "author": "SubAqua",
+  "desktopName": "subaqua.desktop",
   "private": true,
   "type": "module",
+  "main": "electron/main.mjs",
   "scripts": {
+    "start": "npm run build && electron .",
+    "desktop": "node electron/dev.mjs",
+    "package": "npm run build && electron-builder --linux AppImage dir",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
-    "test:ui": "node tests/interface.mjs && node tests/touch.mjs && node tests/controller.mjs",
+    "test:ui": "node tests/interface.mjs && node tests/touch.mjs && node tests/controller.mjs && node tests/pointer.mjs",
     "test:render": "node tests/scenes.mjs --verify",
     "test:offline": "node tests/offline.mjs",
+    "test:desktop": "node tests/desktop.mjs",
     "playtest": "node tests/course.mjs",
     "check": "npm test && npm run build && npm run test:ui && npm run test:render && npm run test:offline && npm run playtest"
+  },
+  "build": {
+    "appId": "io.github.subaqua",
+    "productName": "SubAqua",
+    "directories": {
+      "output": "release",
+      "buildResources": "electron/resources"
+    },
+    "files": [
+      "package.json",
+      "electron/**/*",
+      "!electron/dev.mjs",
+      "build/**/*",
+      "!build/SubAqua.html",
+      "!node_modules/**/*"
+    ],
+    "linux": {
+      "category": "Game",
+      "executableName": "subaqua",
+      "icon": "electron/resources/icon.png",
+      "synopsis": "Pilot a mini-sub through a coral reef and into the Midnight Rift",
+      "syncDesktopName": true
+    }
   },
   "dependencies": {
     "@fontsource-variable/orbitron": "^5.3.1",
@@ -22,6 +55,8 @@
   "devDependencies": {
     "@playwright/test": "1.65.2",
     "@types/three": "^0.187.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "playwright": "1.65.2",
     "playwright-core": "1.65.2",
     "typescript": "^6.0.3",

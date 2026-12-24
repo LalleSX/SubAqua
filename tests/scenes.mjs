@@ -12,6 +12,7 @@ const views = {
   temple:[2,-84,-14,13,-1.34,-.16],
   wreck:[3,71,-23,-39,1.35,-.056],
   bow:[3,81,-26,-65,2.67,-.06],
+  peek:[0,0,-1.65,0,0],
   surface:[3,91,-2,-38,.01,-1.11],
   descent:[3,91,-12,-38,.01,-1.10],
   bones:[4,-91,-20,-78,-.9,-.15],
@@ -31,8 +32,8 @@ await play(async ({page,snap})=>{
     }
     for (const key of shots){
       const [idx,x,y,z,yaw,pitch=0]=views[key]
-      const values=await page.evaluate(async ({x,y,z,yaw,pitch,id,found})=>{
-        const {pilot,sea,sub,survey}=window.expedition
+      await page.evaluate(({x,y,z,yaw,pitch,id,found})=>{
+        const {pilot,sub,survey}=window.expedition
         pilot.position.set(x,y,z)
         pilot.velocity.set(0,0,0)
         pilot.heading=yaw
@@ -40,41 +41,53 @@ await play(async ({page,snap})=>{
         sub.reveal=id==='arch'&&z===0?1:0
         survey.found=new Set(found)
         survey.target=id
+      },{x,y,z,yaw,pitch,id:sites[idx].id,found:key==='call'?sites.map(s=>s.id):[]})
+      if(key==='peek') {
+        await page.keyboard.down('e')
+        await page.waitForFunction(()=>window.expedition.sea.camera.position.y>1.2)
+      }
+      const values=await page.evaluate(async ()=>{
+        const {pilot,sea,sub,survey}=window.expedition
         for(let j=0;j<5;j++) await new Promise(requestAnimationFrame)
         const point=survey.next.position.clone().project(sea.camera)
         return {position:pilot.position.toArray().map(Math.round),camera:sea.camera.position.toArray().map(Math.round),
           cabin:sub.inCabin,targetVisible:Math.abs(point.x)<1&&Math.abs(point.y)<1&&Math.abs(point.z)<1,
           triangles:sea.renderer.info.render.triangles}
-      },{x,y,z,yaw,pitch,id:sites[idx].id,found:key==='call'?sites.map(s=>s.id):[]})
+      })
       if(!verify) {
         console.log(key,values)
         await snap(tag+'-'+key)
-        continue
-      }
-      if(key==='surface'||key==='descent') {
-        assert.ok(values.targetVisible,'the deck should be visible during the steep approach')
-        assert.equal(values.cabin,key==='surface')
-      }
-      // Read the intermediate HDR buffers. A single invalid half float can
-      // spread across the image in the separable blur and surface as a block.
-      const invalid=await page.evaluate(half=>{
-        const {sea}=window.expedition
-        const errors=[]
-        for(const name of ['picture','halos','shafts']){
-          const target=sea[name],width=target.width,height=target.height
-          if(target.texture.type!==half)continue
-          const data=new Uint16Array(width*height*4)
-          sea.renderer.readRenderTargetPixels(target,0,0,width,height,data)
-          if(name==='picture'&&!data.some(Boolean))errors.push('empty frame')
-          let count=0
-          for(const n of data)if((n&0x7c00)===0x7c00)count++
-          if(count)errors.push(name+' has '+count+' non-finite components')
+      } else {
+        if(key==='surface'||key==='descent') {
+          assert.ok(values.targetVisible,'the deck should be visible during the steep approach')
+          assert.equal(values.cabin,key==='surface')
         }
-        if(sea.renderer.getContext().getError())errors.push('WebGL error')
-        return errors
-      },HalfFloatType)
-      if(invalid.length)await snap('invalid-'+key+'-'+Date.now())
-      assert.deepEqual(invalid,[],key+' '+(night?'night':'day')+' '+invalid.join(', '))
+        // Read the intermediate HDR buffers. A single invalid half float can
+        // spread across the image in the separable blur and surface as a block.
+        const invalid=await page.evaluate(half=>{
+          const {sea}=window.expedition
+          const errors=[]
+          for(const name of ['picture','halos','shafts']){
+            const target=sea[name],width=target.width,height=target.height
+            if(target.texture.type!==half)continue
+            const data=new Uint16Array(width*height*4)
+            sea.renderer.readRenderTargetPixels(target,0,0,width,height,data)
+            if(name==='picture'&&!data.some(Boolean))errors.push('empty frame')
+            let count=0
+            for(const n of data)if((n&0x7c00)===0x7c00)count++
+            if(count)errors.push(name+' has '+count+' non-finite components')
+          }
+          if(sea.renderer.getContext().getError())errors.push('WebGL error')
+          return errors
+        },HalfFloatType)
+        if(invalid.length)await snap('invalid-'+key+'-'+Date.now())
+        assert.deepEqual(invalid,[],key+' '+(night?'night':'day')+' '+invalid.join(', '))
+      }
+      if(key==='peek') {
+        assert.ok(values.camera[1]>0 && values.position[1]<0,'only the camera should surface')
+        await page.keyboard.up('e')
+        await page.waitForFunction(()=>window.expedition.sea.camera.position.y<-.5)
+      }
     }
     if(verify)console.log(shots.length+' '+(night?'night':'day')+' scenes passed rendering checks')
   }

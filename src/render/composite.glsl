@@ -5,7 +5,6 @@ uniform sampler2D halos;
 uniform sampler2D depthTex;
 uniform vec2 pixel;
 uniform vec2 clipping;
-uniform float time;
 uniform float quality;
 float zDistance(vec2 uv){
   return clipping.x * clipping.y / mix(clipping.y,clipping.x,texture(depthTex,uv).r);
@@ -79,6 +78,12 @@ void main(){
     col += lightVolume(uv,z);
   #endif
   col += texture(halos,uv).rgb*.41;
+  // The pilot's window and instruments sit within 60 cm of the lens.
+  if(cameraPosition.y>-.45 && z>.65) {
+    vec3 ray=rayAt(uv);
+    float line=cameraPosition.y+.32*ray.y+.045*sin(ray.x*12.+time*3.);
+    col=mix(col,horizon(ray,col),smoothstep(-.09,.09,line));
+  }
   // A soft photographic shoulder keeps detail in the luminous surface.
   col = max(col-.022,vec3(0.))*1.065;
   col = min(col,.78) + .22 * (1.-exp(-max(col-.78,0.)/.26));

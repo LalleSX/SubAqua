@@ -1,6 +1,7 @@
 import { Photographs } from './photos.ts'
 import { Hydrophone } from './audio.ts'
 import { Controls, type Action } from './controls.ts'
+import { desktop } from './desktop.ts'
 import { Kestrel } from './render/kestrel.ts'
 import { Ocean, type Quality } from './render/ocean.ts'
 import { Plankton } from './render/particles.ts'
@@ -142,9 +143,13 @@ function dive(){
       download.download='SubAqua-'+Date.now()+'.png'
       download.click()
       setTimeout(()=>URL.revokeObjectURL(url),2000)
-      ui.show('Photo captured','',1.5)
+      if(!desktop) ui.show('Photo captured','',1.5)
     })
   }
+  desktop?.onSaved(path=>{
+    if(path) ui.show('Photo saved',path.split(/[\\/]/).slice(-2).join('/'),2.4)
+    else ui.show('Could not save photo',desktop!.photos)
+  })
   function pause(on:boolean) {
     paused=on
     if(on) controls.release()
@@ -153,6 +158,7 @@ function dive(){
     lastFrame=performance.now()
     if(on) save()
     dirty=true
+    controls.grab(!on)
   }
   const panels=new Panels(pilot,survey,sub,{
     onPause:pause, onChange:save, limited:()=>limited,
@@ -307,9 +313,12 @@ function dive(){
     Object.assign(window,{ expedition:{ sea,pilot,survey,sub,terrain,wildlife,controls,ui,sound,get time(){return time} } })
   }
   requestAnimationFrame(render)
+  // The app may play sound without a click, so the reef is audible at once.
+  if(desktop) sound.start()
 }
 
 try { dive() } catch(error) {
   console.error(error)
-  welcomeError('Could not start the dive. Enable WebGL 2 and hardware acceleration, then reload.')
+  welcomeError(desktop?'Could not start the dive. SubAqua needs WebGL 2 and working graphics drivers.':
+    'Could not start the dive. Enable WebGL 2 and hardware acceleration, then reload.')
 }
