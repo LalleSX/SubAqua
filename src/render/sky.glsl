@@ -3,7 +3,7 @@ float refineWave(vec2 p){return texture(tide,p*.174 + time*.013).a;}
 void main(){
   vec3 ray = rayAt(vUv);
   vec3 color = waterColor(ray);
-  if(ray.y > .001) {
+  if(ray.y > .001 && cameraPosition.y < 0.) {
     float dist = -cameraPosition.y / ray.y;
     float surfacing=1.-smoothstep(.7,5.5,-cameraPosition.y);
     vec2 p = cameraPosition.xz + ray.xz * dist;

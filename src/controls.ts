@@ -2,6 +2,7 @@ import { neutral, type HelmInput, type Pilot } from './world/navigation.ts'
 import type { Kestrel } from './render/kestrel.ts'
 import { clamp } from './world/math.ts'
 import { GamepadHelm } from './gamepad.ts'
+import { desktop } from './desktop.ts'
 
 export type Action = 'map'|'log'|'pause'|'sonar'|'lights'|'night'|'view'|'sound'|'hud'|'snapshot'|'level'|'help'|'align'
 const actions:Record<string,Action> = {
@@ -24,10 +25,15 @@ export class Controls {
   private engage:()=>void
   private unlockAudio:()=>void
   private releaseCamera:()=>void
+  private canvas:HTMLCanvasElement
+  private mouse=matchMedia('(pointer:fine)')
+  private windowed=matchMedia('(display-mode:fullscreen)')
+  private unlocked=-Infinity
 
   constructor(canvas:HTMLCanvasElement,pilot:Pilot,sub:Kestrel,callbacks:{
     enabled:()=>boolean, action:(command:Action)=>void, engage:()=>void, unlockAudio:()=>void, redraw:()=>void
   }) {
+    this.canvas=canvas
     this.enabled=callbacks.enabled
     this.action=callbacks.action
     this.engage=callbacks.engage
@@ -44,6 +50,9 @@ export class Controls {
     window.addEventListener('keydown', e=>{
       if(e.altKey||e.metaKey||e.ctrlKey) return
       this.padHelm.localInput()
+      // The Esc press that released the pointer already paused the dive, and
+      // must not close the menu it opened.
+      if(e.code==='Escape'&&performance.now()-this.unlocked<300) { e.preventDefault();return }
       if(!this.enabled()) {
         if(!e.repeat && ['KeyJ','KeyB','KeyM','Slash'].includes(e.code)) this.action(actions[e.code])
         return
@@ -55,7 +64,7 @@ export class Controls {
         if(e.repeat) return
         this.unlockAudio()
         if(intent) this.action(intent)
-        else { this.keys.add(e.code); this.engage() }
+        else { this.keys.add(e.code); this.engage(); this.grab() }
       }
     })
     window.addEventListener('keyup', e=>this.keys.delete(e.code))
@@ -71,21 +80,27 @@ export class Controls {
         this.unlockAudio()
         sub.watch()
         if(surface===waypoint) dragged=false
-        surface.setPointerCapture(e.pointerId)
+        // A locked pointer cannot be captured, and already reports to the canvas.
+        if(!this.locked) {
+          surface.setPointerCapture(e.pointerId)
+          if(e.pointerType==='mouse') this.grab()
+        }
         this.steering.set(e.pointerId,{x:e.clientX,y:e.clientY,orbit:e.button===2,surface})
         canvas.classList.add('steering')
       })
       surface.addEventListener('pointermove', e=>{
-        const drag=this.steering.get(e.pointerId)
-        if(!drag||!this.enabled()) return
-        if(surface===waypoint&&!dragged) {
+        const drag=this.steering.get(e.pointerId), locked=this.locked
+        if(!drag&&!locked||!this.enabled()) return
+        if(drag&&!locked&&surface===waypoint&&!dragged) {
           if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return
           dragged=true
         }
-        const k=e.pointerType==='touch'?.0061:.00425
-        const dx=(e.clientX-drag.x)*k, dy=(e.clientY-drag.y)*k
+        // With the pointer grabbed the mouse is the helm: it steers without
+        // a held button, and only relative movement is reported.
+        const k=locked?.0024:e.pointerType==='touch'?.0061:.00425
+        const dx=(drag&&!locked?e.clientX-drag.x:e.movementX)*k, dy=(drag&&!locked?e.clientY-drag.y:e.movementY)*k
         if(dx===0&&dy===0) return
-        if(drag.orbit) {
+        if(drag?.orbit) {
           callbacks.redraw()
           sub.orbit-=dx
           sub.elevation=clamp(sub.elevation+dy,-1.13,1.3)
@@ -94,8 +109,16 @@ export class Controls {
           sub.orbit=sub.elevation=0
           pilot.aim(dx,-dy)
         }
-        drag.x=e.clientX
-        drag.y=e.clientY
+        if(drag) {drag.x=e.clientX;drag.y=e.clientY}
+      })
+      surface.addEventListener('pointerup', e=>{
+        // Captured drags end through lostpointercapture instead.
+        if(surface.hasPointerCapture(e.pointerId)) return
+        const drag=this.steering.get(e.pointerId)
+        if(!drag||drag.surface!==surface) return
+        if(drag.orbit) {sub.orbit=sub.elevation=0;callbacks.redraw()}
+        this.steering.delete(e.pointerId)
+        if(!this.steering.size) canvas.classList.remove('steering')
       })
       surface.addEventListener('lostpointercapture', e=>{
         const drag=this.steering.get(e.pointerId)
@@ -110,6 +133,30 @@ export class Controls {
         sub.zoom=clamp(sub.zoom+Math.sign(e.deltaY)*.077,.69,1.65)
       },{passive:false})
     }
+
+    // Fullscreen play grabs the pointer so the dive is not played through a
+    // browser cursor. Menus hand it back, and losing the grab any other way
+    // (Esc, switching windows, leaving fullscreen) pauses the dive.
+    document.addEventListener('pointerlockchange',()=>{
+      const locked=this.locked
+      canvas.classList.toggle('grabbed',locked)
+      if(locked) return
+      if(this.steering.size) this.releaseCamera()
+      this.steering.clear()
+      if(this.enabled()) {
+        this.unlocked=performance.now()
+        this.action('pause')
+      }
+    })
+    const keyboard=(navigator as Navigator&{keyboard?:{lock?:(keys:string[])=>Promise<void>,unlock?:()=>void}}).keyboard
+    document.addEventListener('fullscreenchange',()=>{
+      // Where supported, Esc then pauses rather than dropping out of
+      // fullscreen. Holding Esc still leaves it.
+      if(document.fullscreenElement) void keyboard?.lock?.(['Escape'])?.catch(()=>{})
+      else keyboard?.unlock?.()
+      this.grab()
+    })
+    this.windowed.addEventListener('change',()=>this.grab())
 
     const stick=document.querySelector<HTMLElement>('#stick')!
     const dragStick=(e: PointerEvent)=>{
@@ -158,6 +205,24 @@ export class Controls {
     this.hat.classList.remove('boost')
     this.hat.style.transform=''
     this.joystick=neutral()
+  }
+  private get locked() { return document.pointerLockElement===this.canvas }
+  // Hold the pointer while diving in fullscreen or the desktop app, and free
+  // it otherwise.
+  grab(diving=true) {
+    const fullscreen=!!desktop||!!document.fullscreenElement||this.windowed.matches
+    const want=diving&&fullscreen&&this.mouse.matches&&this.enabled()&&!document.hidden&&document.hasFocus()
+    if(want===this.locked) return
+    if(!want) { document.exitPointerLock(); return }
+    // Raw input avoids desktop pointer acceleration where it is available.
+    // Browsers may refuse without a recent gesture; the next click retries.
+    const lock=(options?:{unadjustedMovement:boolean})=>
+      (this.canvas.requestPointerLock as (o?:object)=>Promise<void>|undefined).call(this.canvas,options)
+    try {
+      void lock({unadjustedMovement:true})?.catch((e:unknown)=>{
+        if(e instanceof DOMException&&e.name==='NotSupportedError') void lock()?.catch(()=>{})
+      })
+    } catch { /* Pointer lock is unavailable. */ }
   }
   release(){
     this.padHelm.release()

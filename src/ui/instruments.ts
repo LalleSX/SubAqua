@@ -229,7 +229,7 @@ export class Instruments {
         if(Math.abs(x)>.62) y=Math.min(.35,y)
         this.marker.style.setProperty('--angle',Math.atan2(rear?y:py-y,rear?x:px-x)+'rad')
       }
-      if(sub.sub.root.visible) {
+      if(sub.sub.root.visible && camera.position.y<0) {
         // Float the tag above the sail when looking straight at the objective.
         // Widen the exclusion area on portrait displays and when zoomed in.
         const width=clamp( .33 / (camera.aspect * sub.zoom),.18,.54)

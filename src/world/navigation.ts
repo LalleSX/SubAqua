@@ -10,6 +10,7 @@ const normal = new Vector3()
 const cameraProbe = new Vector3()
 const local = new Vector3()
 const nearest = new Vector3()
+const surfaceLimit = -1.65
 
 // Closest point on an oriented hull, wall or plinth. Leave the outward normal
 // in world space so a glancing contact preserves the boat's tangential speed.
@@ -113,7 +114,7 @@ export class Bathymetry {
     }
     const bottom = seabed(p.x, p.z) + 1.32
     if (p.y < bottom) { p.y = bottom; velocity.y = Math.max(velocity.y, 0) }
-    if (p.y > -1.65) { p.y = -1.65; velocity.y = Math.min(velocity.y, 0) }
+    if (p.y > surfaceLimit) { p.y = surfaceLimit; velocity.y = Math.min(velocity.y, 0) }
   }
 }
 
@@ -130,6 +131,7 @@ export class Pilot {
   travel = 0
   deepest = -START.y
   drive = 0
+  peek = 0
   obstructed = 0
   private target = new Vector3()
   private incoming = new Vector3()
@@ -164,7 +166,7 @@ export class Pilot {
     this.face()
     this.position.copy(START)
     this.velocity.set(0, 0, 0)
-    this.heading = this.pitch = this.bank = this.turn = this.drive = this.obstructed = 0
+    this.heading = this.pitch = this.bank = this.turn = this.drive = this.peek = this.obstructed = 0
   }
   step(input: HelmInput, dt: number, floor: Bathymetry) {
     this.turn = damp(this.turn, input.steer, 7.8, dt)
@@ -180,6 +182,13 @@ export class Pilot {
     this.position.addScaledVector(this.velocity, dt)
     this.incoming.copy(this.velocity)
     floor.resolve(this.position, this.velocity)
+    const atSurface=this.position.y===surfaceLimit
+    this.peek=clamp(this.peek+dt*(atSurface&&input.heave>0?1.6:-2.3))
+    // The depth stop takes over vertical thrust without a collision or a stall.
+    if(atSurface) {
+      this.incoming.y=Math.min(0,this.incoming.y)
+      this.target.y=Math.min(0,this.target.y)
+    }
     const stalled=Math.abs(input.thrust)>.46 && this.velocity.dot(this.target)<.26*this.target.lengthSq()
     this.obstructed=stalled?this.obstructed+dt:0
     this.travel += this.speed * dt

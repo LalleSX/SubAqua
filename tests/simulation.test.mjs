@@ -86,6 +86,23 @@ test('surface, bottom and chart edge constrain motion without swallowing side th
   assert.deepEqual(v.toArray(),[0,1,7])
 })
 
+test('rising to peek stops the hull quietly and leaves the helm free to cruise and dive',()=>{
+  const floor=new Bathymetry(),pilot=new Pilot()
+  const rise={...neutral(),heave:1,boost:true}
+  for(let i=0;i<200;i++) assert.equal(pilot.step(rise,1/90,floor),0)
+  assert.equal(pilot.position.y,-1.65)
+  const distance=pilot.travel
+  for(let i=0;i<120;i++) pilot.step(rise,1/90,floor)
+  assert.equal(pilot.travel,distance)
+  pilot.aim(0,.8)
+  for(let i=0;i<180;i++) pilot.step({...rise,thrust:1},1/90,floor)
+  assert.equal(pilot.position.y,-1.65)
+  assert.ok(pilot.position.z< -8)
+  assert.equal(pilot.obstructed,0)
+  pilot.step({...neutral(),heave:-1},1/90,floor)
+  assert.ok(pilot.position.y< -1.65)
+})
+
 test('a tilted deck deflects the boat along its face and blocks a camera ray',()=>{
   const floor=new Bathymetry()
   const pivot=new Vector3(-3,-10,-8), q=new Quaternion().setFromEuler(new Euler(.26,1.3,-.25,'YXZ'))

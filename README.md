@@ -4,7 +4,9 @@ Pilot **Kestrel 07** from a shallow coral channel down into the Midnight Rift. F
 
 ## Start a dive
 
-Open `build/SubAqua.html` in a browser with WebGL 2 and hardware acceleration. This portable edition contains the game, typefaces, icon and third-party notices. It works offline and needs no server. If you have the source only, build it first using the commands below.
+SubAqua is a desktop game. Run `release/SubAqua-1.0.0.AppImage`, or `npm start` from the source (see [Build from source](#build-from-source)). It opens in fullscreen without browser controls, plays sound straight away and grabs the mouse while you dive.
+
+It also runs in a browser: open `build/SubAqua.html` in one with WebGL 2 and hardware acceleration. This portable edition contains the game, typefaces, icon and third-party notices. It works offline and needs no server.
 
 1. Hold **W** to follow the sand channel toward Coral Arch. Stop when **Scan Coral Arch** appears and press **F**. A scan samples the water when you press the button. The echo returns a moment later.
 2. Press **M** to select a site and set a course. Tap the gold diamond or press **G** to turn toward it. You control the engines. A straight bearing can cross a rock or ruin, so change depth or steer around obstacles.
@@ -12,6 +14,8 @@ Open `build/SubAqua.html` in a browser with WebGL 2 and hardware acceleration. T
 4. Open **J** to replay the phrases, track an unknown species or observe a recorded animal within **44 m**. Steer to leave the observation camera. After eight site surveys, listen for a returning call. Finding its source unlocks a hull finish in the pause menu.
 
 Try **N** in Lantern Grove. At night the kelp lights stand out against the moonlit surface and the sub leaves a trail of luminous plankton. You can keep exploring after completing the log.
+
+Keep holding **Rise** (**E**, right trigger or the up button on touchscreens) at the surface to peek above the waves. The camera lifts while Kestrel stays submerged. Steer to look around, try **N** for moonlight or press **P** to take a photo. Release Rise to return to your underwater view.
 
 The chase camera moves closer in tight spaces. If rock or the surface blocks its view, it temporarily switches to the cockpit and returns when there is room. Press **C** to stay in the cockpit by choice.
 
@@ -40,13 +44,17 @@ The chase camera moves closer in tight spaces. If rock or the surface blocks its
 
 Use the **D-pad** to move between menu controls, **A** to select or change graphics quality and **B** to close. The bumpers step through all choices. Gamepad support uses the browser's standard mapping. Some browsers require a click or keypress before they play audio.
 
+In the **desktop app** the game grabs the mouse pointer once you click the water or start moving, whether it is in fullscreen or a window: moving the mouse aims the sub without holding a button, and right mouse still orbits. Opening any menu hands the pointer back, and resuming grabs it again. Switching to another window pauses the dive. **F11** or **Alt+Enter** switch between fullscreen and a window, and the choice is remembered. **Ctrl+Q** or **Quit game** in the pause menu saves and exits.
+
+In a browser the pointer is only grabbed in **fullscreen** (pause menu). In Chromium browsers Esc pauses instead of leaving fullscreen; hold Esc to leave.
+
 On **touchscreens**, steer with the left stick and push past its rim to boost. Drag open water to aim. The right arrows control depth, and the round sonar button sends a ping. Tap the gold diamond to face it. The pause menu includes lights, camera, night mode, graphics and hull finishes.
 
 ## Photographs and saves
 
-**P** downloads a photo at the current rendering resolution without the interface or cockpit frame. To keep only the scenery in the shot, switch to pilot view with **C** first. Each new site also gets a smaller JPEG on the dive chart. Select the surveyed pin and open its image to save a copy or replace it with the current view while still in range.
+**P** saves a photo at the current rendering resolution without the interface or cockpit frame. The desktop app puts it in `Pictures/SubAqua` (your XDG pictures folder) without asking; a browser downloads it. To keep only the scenery in the shot, switch to pilot view with **C** first. Each new site also gets a smaller JPEG on the dive chart. Select the surveyed pin and open its image to save a copy or replace it with the current view while still in range.
 
-The browser saves your position, discoveries, photographs, settings and dive statistics locally. Moving the standalone file, using another browser or changing a server's address can give you a different save. With storage blocked, the expedition can still run for the current session.
+The game saves your position, discoveries, photographs, settings and dive statistics locally. The desktop app keeps them, along with the window size and fullscreen choice, in `$XDG_CONFIG_HOME/SubAqua` (usually `~/.config/SubAqua`), wherever the app itself is installed. In a browser, moving the standalone file, using another browser or changing a server's address can give you a different save. With storage blocked, the expedition can still run for the current session.
 
 **Return to reef** takes you back to the starting channel with your progress intact. **Reset expedition** asks for confirmation before clearing the expedition, photographs and unlocks. Graphics, sound, lighting and ordinary hull choices are retained.
 
@@ -56,10 +64,14 @@ Use a recent Node.js release with native TypeScript type stripping for the tests
 
 ```sh
 npm ci
-npm run dev
+npm start          # build, then play in the desktop app
+npm run desktop    # desktop app on the Vite dev server, with hot reload
+npm run package    # release/SubAqua-1.0.0.AppImage and release/linux-unpacked/
 ```
 
-Open the local address printed by Vite. To create both the portable edition and a web build, run
+Electron downloads its runtime the first time it runs. In `npm run desktop`, **Ctrl+Shift+I** opens the developer tools. The AppImage needs FUSE 2 (`fuse2` on Arch); otherwise run `release/linux-unpacked/subaqua`. The app shell is in `electron/`: `main.mjs` opens the window and serves `build/` from a fixed `app://` origin, and `preload.cjs` gives the game its only desktop functions (fullscreen, quit and photo notices).
+
+To work on the browser version instead, run `npm run dev` and open the local address printed by Vite. To create both the portable edition and a web build, run
 
 ```sh
 npm run build
@@ -76,10 +88,11 @@ If motion is choppy, lower **Graphics** in the pause menu. Software WebGL render
 
 | Command | Coverage |
 | --- | --- |
-| `npm run test:ui` | Keyboard, mouse, simulated multi-touch and gamepad, responsive menus, audio, storage and graphics recovery |
-| `npm run test:render` | Day and night at thirteen viewpoints, checking steep descents, WebGL errors and invalid colour values on HDR targets |
+| `npm run test:ui` | Keyboard, mouse, fullscreen pointer grab, simulated multi-touch and gamepad, responsive menus, audio, storage and graphics recovery |
+| `npm run test:render` | Day and night at fourteen viewpoints, checking surface peeks, steep descents, WebGL errors and invalid colour values on HDR targets |
 | `npm run test:offline` | Standalone file with networking disabled, sonar, photo downloads, replacement and reloading a save. Run the build first. |
 | `npm run playtest` | A real-time voyage using the helm, chart and sonar. It visits all eight sites, records all nine species and checks the final reward. |
 | `npm run check` | All of the above, including the production build |
+| `npm run test:desktop` | The Electron app with a temporary profile: pointer grab, pause menu, fullscreen toggle, photo saving and quitting. Run the build first. It needs a display, opens a window and briefly grabs the mouse. Set `SUBAQUA_APP=release/linux-unpacked/subaqua` to check the packaged app. |
 
 Screenshots go to `test-results/`. For a visual review of chosen habitats, run `node tests/scenes.mjs reef-review lagoon wreck bloom`. Set `NIGHT=1` to see them under moonlight. Only the development server with `?inspect` exposes the inspection interface used by the tests.

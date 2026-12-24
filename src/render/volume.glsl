@@ -12,14 +12,15 @@ void main() {
   float nearSun = max(dot(ray,sun),0.);
   float day = shallow(cameraPosition.y);
   float dist = min(75., zDistance(vUv) / max(.1,dot(ray,cameraAxis)));
-  if(ray.y>.001) dist = min(dist, -cameraPosition.y/ray.y);
+  if(ray.y>.001) dist = min(dist, max(0.,-cameraPosition.y)/ray.y);
+  float start = cameraPosition.y>0. ? min(dist,cameraPosition.y/max(.001,-ray.y)) : 0.;
   float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
-  float delta = dist/float(STEPS);
+  float delta = (dist-start)/float(STEPS);
   float beam = 0., lamp = 0.;
   // Sample the water column up to the nearest opaque surface. The shafts are
   // anchored to the sea surface and blocked by the same rocks as the caustics.
   for(int i=0; i<STEPS; i++) {
-    float t = (float(i)+jitter) * delta;
+    float t = start+(float(i)+jitter) * delta;
     vec3 p = cameraPosition + ray*t;
     vec2 uv = seaUV(p);
     if(day > .015) {
