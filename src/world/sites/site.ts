@@ -2,7 +2,7 @@ import { Euler, Group, Quaternion, Vector3 } from 'three'
 import { Model, type Finish, type XYZ } from '../../render/model.ts'
 import type { Ocean } from '../../render/ocean.ts'
 import type { Plankton } from '../../render/particles.ts'
-import { seabed, type Site } from '../chart.ts'
+import { seabed, titanic, trenchDistance, type Site } from '../chart.ts'
 import { random } from '../math.ts'
 import type { Bathymetry } from '../navigation.ts'
 
@@ -73,7 +73,10 @@ export class SiteModel extends Model {
     this.ocean.dynamic.add(this.animated)
   }
   update(time:number, active:boolean, complete:boolean) {
-    const near=this.ocean.camera.position.distanceToSquared(this.scene.position)<121**2
+    const eye=this.ocean.camera.position
+    const near=this.location===titanic
+      ? Math.hypot(trenchDistance(eye.x,eye.z),eye.y-this.scene.position.y)<135
+      : eye.distanceToSquared(this.scene.position)<121**2
     this.scene.visible=this.animated.visible=near
     if(!near) return
     this.flicker.uniforms.emission.value=complete?2.45:active?1.95:1.27

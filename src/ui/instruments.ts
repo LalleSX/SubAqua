@@ -1,10 +1,12 @@
 import { Vector3, type PerspectiveCamera } from 'three'
-import { bearing, type Sighting, sites, zone, PING_RANGE, PING_SPEED, SPECIES_RANGE, SITE_RANGE, species } from '../world/chart.ts'
+import { bearing, type Sighting, sites, songSites, titanic, zone, OBSERVE_RANGE, PING_RANGE, PING_SPEED, SPECIES_RANGE, SITE_RANGE, species } from '../world/chart.ts'
+import { ROOM_RANGE, wreckRooms } from '../world/wreck.ts'
 import { clamp, DEG, heading, smooth, TAU, wrapAngle } from '../world/math.ts'
 import type { Pilot } from '../world/navigation.ts'
 import type { Kestrel } from '../render/kestrel.ts'
 import type { Discovery, Survey } from '../survey.ts'
 import { Echoes } from './echoes.ts'
+import { wreckPlan } from './bathymetry.ts'
 import './hud.css'
 
 const aqua = '#70ffe8', gold = '#ffdb72'
@@ -102,6 +104,10 @@ function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:numbe
   }
   ctx.save()
   ctx.beginPath();ctx.arc(0,0,rad,0,TAU);ctx.clip()
+  if(pilot.position.y< -3700) {
+    const [x,y]=plot(titanic.position)
+    wreckPlan(ctx,x,y,unit,survey,yaw)
+  }
   if(survey.radius>0){
     ctx.save()
     const [x,y]=plot(survey.origin)
@@ -116,7 +122,7 @@ function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:numbe
       const scale=Math.min(1,(rad-12)/Math.max(1,Math.hypot(x,y)))
       ctx.save();ctx.translate(x*scale,y*scale);circle(13,gold,3.8);ctx.restore()
     }
-    if(x*x+y*y>rad*rad || x*x+y*y<24**2) continue
+    if(pilot.position.distanceToSquared(a.position)>PING_RANGE**2 || x*x+y*y<24**2) continue
     const echo=survey.expanded&&survey.elapsed*PING_SPEED>survey.origin.distanceTo(a.position)
     ctx.fillStyle=a.id==='aster'?gold:survey.animals.has(a.id)?'#91ebe56b':echo?'#d3fffb':'#67ffe5ba'
     ctx.beginPath();ctx.arc(x,y,a.id==='aster'?8:echo?4.7:3.1,0,TAU);ctx.fill()
@@ -124,8 +130,9 @@ function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:numbe
   for(const s of sites){
     const [x,y]=plot(s.position)
     const length=Math.hypot(x,y)
-    const active=!tracked&&survey.target===s.id,known=survey.found.has(s.id)
-    if(length>rad && !active) continue
+    const known=survey.found.has(s.id)
+    const active=!tracked&&survey.target===s.id&&!(s===titanic&&known&&!survey.wreckComplete&&pilot.position.y< -3740)
+    if(!active && pilot.position.distanceToSquared(s.position)>PING_RANGE**2) continue
     const f=Math.min(1,(rad-7)/Math.max(1,length))
     ctx.save()
     ctx.translate(x*f,y*f);ctx.rotate(Math.PI*.25)
@@ -182,16 +189,29 @@ export class Instruments {
   discovery(result:Discovery,survey:Survey) {
     const site=sites.find(s=>s.id===result.site)
     const names=result.animals.map(id=>species[id].name)
-    const tally=survey.found.size+' / '+sites.length+' sites'
+    const tally=survey.phrases+' / '+songSites.length+' song sites'
     if(result.complete) this.show('The song is complete','A ninth voice is circling the Orrery. Follow the call.',7)
     else if(result.animals.includes('aster')) this.show('Aster whale recorded','Aster hull unlocked. Choose it in the pause menu.',6)
-    else if(site) this.show(site.name+' surveyed',tally+(names.length?' · '+names.length+' new species':''),4)
+    else if(result.room) {
+      if(survey.wreckComplete)this.show('Wreck survey complete','Liner hull unlocked. Choose it in the pause menu.',6)
+      else this.show(result.room.name+' recorded',survey.rooms.size+' / '+wreckRooms.length+' rooms · '+survey.nextRoom!.hint,6)
+    }
+    else if(site===titanic) this.show(site.name+' surveyed',survey.nextRoom?'Wreck survey · '+wreckRooms[0].hint:'See your photographs in the wreck log.',6)
+    else if(site) {
+      const face=document.documentElement.classList.contains('controller')?'LB':matchMedia('(pointer:coarse)').matches?'Tap the diamond':'G'
+      const detail=survey.phrases===1 && survey.next && !survey.tracking?face+' to face '+survey.next.name:names.length?names.length+' new species':'Photo on chart'
+      this.show(site.name+' surveyed',tally+' · '+detail,5)
+    }
     else if(names.length) this.show(names.length===1?'New species':names.length+' new species',names.length>2?'Added to your field log':names.join(' · '),4)
     else if(survey.trackingCall) this.show('Whale song','Follow the call and ping within '+SPECIES_RANGE+' m')
+    else if(survey.tracking && survey.animals.has(survey.tracking))
+      this.show(species[survey.tracking].name,'Stop within '+OBSERVE_RANGE+' m to observe')
     else if(survey.tracking) this.show('Wildlife signal','Follow the marker and ping within '+SPECIES_RANGE+' m')
+    else if(survey.next===titanic && survey.found.has(titanic.id) && survey.origin.y< -3740 && survey.nextRoom)
+      this.show(survey.nextRoom.name+' · Scan within '+ROOM_RANGE+' m',survey.nextRoom.hint,5)
     else if(survey.next) this.show(survey.next.name,Math.round(survey.next.position.distanceTo(survey.origin))+' m away · Scan within '+SITE_RANGE+' m')
     else this.show('Sonar clear','No new contacts in scan range')
-    if(names.length||site) byId('new').hidden=false
+    if(names.length||site||result.room) byId('new').hidden=false
   }
 
   update(pilot:Pilot,sub:Kestrel,survey:Survey,camera:PerspectiveCamera,animals:Sighting[],time:number,keys:Set<string>){
@@ -204,13 +224,30 @@ export class Instruments {
       this.show('Path blocked','Change depth or steer around the obstacle.',2.6)
       this.warned=true
     }
-    const {point:target,near,heard}=survey.guidance(p,animals)
+    const {point:target,near,heard,descending,watch}=survey.guidance(p,animals)
     const yaw=sub.viewHeading
+    this.marker.classList.toggle('descent',!!descending)
     const inRange=!!((near||heard) && survey.charge===1)
-    this.prompt.hidden=!inRange
+    this.prompt.hidden=!inRange&&!watch
+    this.prompt.children[0].toggleAttribute('hidden',!inRange)
+    this.prompt.children[1].toggleAttribute('hidden',!watch)
+    if(watch)label(this.prompt.children[1].querySelector('span')!,'Observe '+species[watch].name)
+    const align=this.marker.querySelector('button')!
+    const action=watch?'Observe '+species[watch].name:'Face waypoint'
+    if(align.ariaLabel!==action){align.ariaLabel=action;align.title=action+' · G'}
     if(inRange) label(this.prompt.querySelector('span')!,heard?(target?.id==='aster'?'Identify the call':'Identify wildlife'):'Scan '+near!.name)
     if(!target) this.marker.hidden=true
-    else {
+    else if(descending) {
+      // Beyond the camera's far plane the projected diamond would point
+      // sideways. Show the full water column with the sub's depth instead.
+      this.marker.hidden=false
+      this.marker.classList.remove('off')
+      this.marker.classList.toggle('visited',survey.found.has(titanic.id))
+      this.marker.style.removeProperty('transform')
+      this.marker.style.setProperty('--progress',100*p.y/titanic.position.y+'%')
+      label(this.target,titanic.name)
+      label(this.range,'Dive ↓ '+Math.round(p.y-titanic.position.y)+' m')
+    } else {
       projected.copy(target.position).project(camera)
       const range=p.distanceTo(target.position), dz=target.position.y-p.y
       const px=projected.x,py=-projected.y
@@ -241,12 +278,18 @@ export class Instruments {
           x=(x<0?-1:1)*Math.min(limit,width+.1)
         } else y-=lift*Math.max(0,y-Math.max(top,ceiling))
       }
+      // Keep the new bearing legible while the previous scan is still on screen.
+      if(this.noticeUntil && y<0 && Math.abs(x)*w<this.toast.offsetWidth+120) {
+        const clearance=this.toast.offsetTop+this.toast.offsetHeight+(off?20:48)
+        y=Math.max(y,Math.min(0,2*clearance/h-1))
+      }
       this.marker.classList.toggle('off',off)
       this.marker.classList.toggle('visited',survey.found.has(target.id))
       this.marker.style.transform='translate3d('+Math.round((1+x)*w*.5)+'px,'+Math.round((1+y)*h*.5)+'px,0)'
-      label(this.target,'name' in target?target.name:target.id==='aster'?'Whale song':'Wildlife signal')
-      const depth=Math.abs(dz)>6?(dz>0?'↑':'↓')+Math.round(Math.abs(dz))+' m':''
-      label(this.range,off&&depth?depth:Math.round(range)+' m'+(depth?'  '+depth:''))
+      label(this.target,'name' in target?target.name:survey.animals.has(target.id)?species[target.id].name:target.id==='aster'?'Whale song':'Wildlife signal')
+      const vertical=target.id==='entry'||target.id==='bow'
+      const depth=Math.abs(dz)>6||vertical?(dz>0?'↑':'↓')+Math.round(Math.abs(dz))+' m':''
+      label(this.range,vertical?(dz>0?'Rise ':'Dive ')+depth:off&&depth?depth:Math.round(range)+' m'+(depth?'  '+depth:''))
     }
     this.root.classList.toggle('pilot',sub.inCabin)
     this.root.classList.toggle('watching',sub.watching)
@@ -259,7 +302,7 @@ export class Instruments {
     label(byId('region'),zone(p.x,p.z,p.y))
     label(byId('depth'),(-p.y).toFixed(1))
     label(byId('speed'),pilot.speed.toFixed(1))
-    compass(this.compass,yaw,target?bearing(p,target.position):undefined)
+    compass(this.compass,yaw,descending?0:target?bearing(p,target.position):undefined)
     this.compass.canvas.setAttribute('aria-label','Heading '+heading(yaw)+' degrees')
     radar(this.radar,pilot,survey,yaw,animals,time)
   }

@@ -2,7 +2,7 @@ import { Box3, BufferGeometry, Euler, IcosahedronGeometry, Mesh, PlaneGeometry, 
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Ocean, rgb } from '../render/ocean.ts'
 import { paint, Patches, Sculpt } from '../render/geometry.ts'
-import { CENTER_Z, seabed, sites } from './chart.ts'
+import { CENTER_Z, reefFloor, seabed, songSites, trench, trenchDistance } from './chart.ts'
 import { Bathymetry } from './navigation.ts'
 import { tidePools } from './benthos.ts'
 import { noise, random, smooth, TAU } from './math.ts'
@@ -10,6 +10,9 @@ import { noise, random, smooth, TAU } from './math.ts'
 export type Ledge = { x: number, y: number, z: number, size: number }
 const edge = 560
 const divisions = 512
+// Two more rows of 32-cell tiles cover the stern without resampling the reef.
+const rows = divisions+64
+const north = CENTER_Z+edge/2-rows*edge/divisions
 const shades = [0x52636c,0x546365,0x47586b,0x425469,0x645d68,0x667376,0x3e495d]
 
 function boulder(seed: number, segments: number) {
@@ -62,7 +65,7 @@ export class Terrain {
   floor = new Bathymetry()
   ledges: Ledge[] = []
   archLedges: {x:number,y:number,z:number,front:boolean,side:number}[] = []
-  private bed = new PlaneGeometry(edge,edge,divisions,divisions).rotateX(-Math.PI/2).translate(0,0,CENTER_Z)
+  private bed = new PlaneGeometry(edge,rows*edge/divisions,divisions,rows).rotateX(-Math.PI/2).translate(0,0,north+rows*edge/divisions/2)
   private rng = random(1606)
 
   constructor(ocean: Ocean) {
@@ -73,6 +76,7 @@ export class Terrain {
     for(const [i,seed] of [9,14,48].entries()) this.patches.simplify(forms[i],boulder(seed,3))
     paint(this.bed, p => {
       p.y = seabed(p.x,p.z)
+      if(p.y<=-trench.lip) return p.y===-trench.depth?0x919aa1:0x344964
       const tint = smooth(6,23,Math.abs(p.x)) * (1-smooth(18,70,Math.abs(p.z)))
       return rgb(0xdbd6b8).lerp(rgb(0x739588),tint*.76)
     })
@@ -96,7 +100,8 @@ export class Terrain {
       const yaw=(rng()-.5)*.51, tilt=(rng()-.5)*.24, roll=(rng()-.5)*.3
       // Keep rubble around the ruins while leaving decks and entrances open.
       // Skip the same random samples so the rest of the reef stays stable.
-      const blocked=sites.some(({id,position:p})=>id!=='arch' && Math.hypot(x-p.x,z-p.z)<(id==='temple'?16:14)+w*.84)
+      const blocked=trenchDistance(x,z)<trench.bank ||
+        songSites.some(({id,position:p})=>id!=='arch' && Math.hypot(x-p.x,z-p.z)<(id==='temple'?16:14)+w*.84)
       if(blocked) {
         if(planted && w>.34 && h<7) for(let j=0;j<1+Math.floor(w*b*.44);j++) { rng();rng() }
         return
@@ -142,15 +147,15 @@ export class Terrain {
     }
     for (let i=0; i<390; i++) {
       const x = rng()*444-222, z = rng()*444-222+CENTER_Z
-      if (Math.abs(x)<26 && z<14 && z>-62 || sites.some(s=>Math.hypot(s.position.x-x,s.position.z-z)<21)) continue
-      const y = seabed(x,z)
+      if (Math.abs(x)<26 && z<14 && z>-62 || songSites.some(s=>Math.hypot(s.position.x-x,s.position.z-z)<21)) continue
+      const y = reefFloor(x,z)
       const w = 2.8+rng()*8.5, h=Math.min(-y-3, 3+rng()**2*(10-y*.29))
       rock(x,y-.8,z,w,h,w*(.58+rng()*.52),true)
       for (let k=0;k<8;k++) {
         const a = rng()*TAU
         const xx = x+Math.sin(a)*w*(.75+rng()), zz=z+Math.cos(a)*w*(.75+rng())
         const size = (.13+rng()*.38)*w
-        const ground = seabed(xx,zz)
+        const ground = reefFloor(xx,zz)
         rock(xx,ground,zz,size,Math.min(-ground-2,size*(.58+rng()*1.35)),size*.93)
       }
     }
@@ -158,7 +163,7 @@ export class Terrain {
       const near = i<280
       const x=(rng()-.5)*(near?52:390), z=(rng()-.5)*(near?70:390)+(near?-19:CENTER_Z)
       if (Math.abs(x)<4 && z>-45 && z<12) continue
-      if (sites.slice(1).some(s=>Math.hypot(x-s.position.x,z-s.position.z)<13)) continue
+      if (songSites.slice(1).some(s=>Math.hypot(x-s.position.x,z-s.position.z)<13)) continue
       const size = .19 + rng()**2 * (near?1.13:2.05)
       rock(x,seabed(x,z)-.07,z,size,size*(.27+rng()*.67),size*.87,true)
     }
@@ -182,7 +187,7 @@ export class Terrain {
     const pos=this.bed.getAttribute('position')
     const indices=this.bed.getIndex()!.array
     const size=32, vertex=new Vector3()
-    for(let i=0;i<divisions;i+=size) for(let j=0;j<divisions;j+=size) {
+    for(let i=0;i<rows;i+=size) for(let j=0;j<divisions;j+=size) {
       const geo=new BufferGeometry()
       for(const [name,attr] of Object.entries(this.bed.attributes)) geo.setAttribute(name,attr)
       const list:number[]=[]
@@ -233,10 +238,10 @@ export class Terrain {
 
   private darken(x: number, z: number, rx: number, rz: number, amount: number) {
     const color = this.bed.getAttribute('color')
-    const u=(x/edge+.5)*divisions, v=((z-CENTER_Z)/edge+.5)*divisions
+    const u=(x/edge+.5)*divisions, v=(z-north)/edge*divisions
     const a=(rx+.72)*1.44*divisions/edge, b=(rz+.72)*1.44*divisions/edge
     for(let i=Math.max(0,Math.floor(u-a));i<=Math.min(divisions,u+a);i++)
-      for(let j=Math.max(0,Math.floor(v-b));j<=Math.min(divisions,v+b);j++) {
+      for(let j=Math.max(0,Math.floor(v-b));j<=Math.min(rows,v+b);j++) {
         const k=i+j*(divisions+1)
         const gain=1-amount*(1-smooth(.4,1,Math.hypot((i-u)/a,(j-v)/b)))
         color.setXYZ(k,Math.max(.09,color.getX(k)*gain),Math.max(.15,color.getY(k)*gain),Math.max(.19,color.getZ(k)*gain))

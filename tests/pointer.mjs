@@ -27,7 +27,30 @@ await play(async ({page})=>{
 
   await page.keyboard.press('m')
   await wait(()=>!document.pointerLockElement&&document.querySelector('dialog').open)
+  // Click as the menu hands control back, before the browser finishes
+  // locking the pointer. Chromium already forbids capture during this gap.
+  await page.evaluate(()=>{
+    const canvas=document.querySelector('#ocean')
+    document.querySelector('dialog').addEventListener('close',()=>{
+      for(const type of ['pointerdown','pointerup']) {
+        canvas.dispatchEvent(new PointerEvent(type,{pointerType:'mouse',pointerId:1,button:0,buttons:type==='pointerdown'?1:0}))
+      }
+    },{once:true})
+  })
   await page.keyboard.press('Escape')
+  await wait(()=>document.pointerLockElement&&!document.querySelector('dialog').open)
+  assert.equal(await page.evaluate(()=>document.querySelector('#ocean').matches('.steering')),false)
+
+  // Opening the log during that same handoff must leave its buttons usable.
+  await page.keyboard.press('m')
+  await wait(()=>!document.pointerLockElement&&document.querySelector('dialog').open)
+  await page.evaluate(()=>{
+    document.querySelector('dialog').addEventListener('close',()=>{
+      window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ'}))
+    },{once:true})
+  })
+  await page.keyboard.press('m')
+  await page.locator('dialog[data-page=log] [data-id=resume]').click()
   await wait(()=>document.pointerLockElement&&!document.querySelector('dialog').open)
 
   // Losing the grab mid-dive pauses instead of leaving a dead cursor.

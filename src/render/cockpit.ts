@@ -115,7 +115,7 @@ export class Cockpit {
     g.fillText('PITCH',850,40)
     g.font='600 55px "Space Grotesk",sans-serif'
     g.fillStyle=ink
-    g.fillText(floor.toFixed(1)+' m',28,100)
+    g.fillText(floor.toFixed(floor>=1000?0:1)+' m',28,100,202)
     g.fillStyle=aqua
     const angle=Math.round(pitch/DEG)
     g.fillText((angle>0?'+':'')+angle+'°',850,100)

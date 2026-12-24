@@ -140,6 +140,21 @@ svg { inline-size: 1.25em; block-size: 1.25em; fill: none; stroke: currentColor;
   border-block: 5px solid transparent;
 }
 #waypoint.visited { color:var(--aqua); }
+#waypoint.descent {
+  left:calc(var(--edge) + 10px); top:29%; height:33%;
+  width:2px;
+  background:linear-gradient(to bottom, var(--aqua) var(--progress), #aeddef50 var(--progress));
+}
+#waypoint.descent::before {
+  content:""; position:absolute; inset:0 -4px;
+  background:repeating-linear-gradient(#a7ded9a1 0 1px, transparent 1px calc(100% * 500 / 3800));
+  border-bottom:1px solid var(--gold);
+}
+#waypoint.descent button { top:var(--progress); translate:0 -50%; }
+#waypoint.descent #diamond { width:20px; height:20px; }
+#waypoint.descent span { left:18px; top:var(--progress); bottom:auto; }
+#waypoint.descent #target { translate:0 -100%; }
+#waypoint.descent #range { color:var(--gold); margin-top:3px; }
 #prompt { position:absolute; bottom: calc(var(--bottom) + 52px); left:50%; translate:-50% 0; }
 #prompt button {
   white-space:nowrap; gap: 10px; padding: 9px 16px 9px 11px;
@@ -198,6 +213,7 @@ kbd {
 .hotkeys kbd.on { color:#0a2b3b; background:var(--aqua); }
 html:not(.controller) #hud .pad, html.controller #hud .keys { display:none; }
 #prompt .pad { margin:0; }
+#hud:has(#prompt [data-action=align]:not([hidden])) .hotkeys [data-action=align] { display:none; }
 .controller #content :focus { outline:2px solid var(--aqua); outline-offset:3px; }
 #toast, #boundary {
   position: absolute;
@@ -212,9 +228,13 @@ html:not(.controller) #hud .pad, html.controller #hud .keys { display:none; }
 #toast b { display:block; font-size:19px; font-weight:600; color:var(--aqua); }
 #boundary { color:var(--gold); top:auto; bottom:calc(var(--bottom) + 103px); }
 .touch { display:none; }
+@media (max-width:1240px) {
+  .hotkeys.keys button:last-child { display:none; }
+}
 @media (max-width: 1110px) {
   .hotkeys { gap:13px; }
   .hotkeys button:last-child { display:none; }
+  .hotkeys.keys [data-action=align] { display:none; }
   .telemetry { gap:12px; }
   .telemetry div+div { padding-left:12px; }
 }

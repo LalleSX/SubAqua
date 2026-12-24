@@ -1,4 +1,5 @@
 import { sites } from './world/chart.ts'
+import { wreckRooms } from './world/wreck.ts'
 
 // Keep photographs separate from the small, frequently updated save. If
 // storage is unavailable or full, new pictures still work for this session.
@@ -50,7 +51,7 @@ export class Photographs {
   clear(){
     this.memory.clear()
     this.pending=null
-    for(const site of sites) {
+    for(const site of [...sites,...wreckRooms]) {
       try { localStorage.removeItem(key(site.id)) } catch {this.limited=true}
     }
   }

@@ -29,6 +29,11 @@ export class Controls {
   private mouse=matchMedia('(pointer:fine)')
   private windowed=matchMedia('(display-mode:fullscreen)')
   private unlocked=-Infinity
+  private grabs:number[]=[]
+  private delayedGrab=0
+  private locking=false
+  private rawMouse=true
+  private lockState:'free'|'held'|'releasing'='free'
 
   constructor(canvas:HTMLCanvasElement,pilot:Pilot,sub:Kestrel,callbacks:{
     enabled:()=>boolean, action:(command:Action)=>void, engage:()=>void, unlockAudio:()=>void, redraw:()=>void
@@ -80,8 +85,9 @@ export class Controls {
         this.unlockAudio()
         sub.watch()
         if(surface===waypoint) dragged=false
-        // A locked pointer cannot be captured, and already reports to the canvas.
-        if(!this.locked) {
+        // Capture is forbidden as soon as lock is requested, even before
+        // document.pointerLockElement reflects the change.
+        if(!this.locked&&!this.locking) {
           surface.setPointerCapture(e.pointerId)
           if(e.pointerType==='mouse') this.grab()
         }
@@ -140,10 +146,23 @@ export class Controls {
     document.addEventListener('pointerlockchange',()=>{
       const locked=this.locked
       canvas.classList.toggle('grabbed',locked)
-      if(locked) return
+      if(locked) {
+        this.lockState='held'
+        // A menu may have opened while the request was in flight.
+        if(!this.enabled()) this.grab(false)
+        return
+      }
+      // Grant and release events can both arrive after a menu has closed.
+      // They report the current state, so handle the transition only once.
+      const previous=this.lockState
+      if(previous==='free') return
+      this.lockState='free'
       if(this.steering.size) this.releaseCamera()
       this.steering.clear()
-      if(this.enabled()) {
+      if(previous==='releasing') {
+        // The menu might already have closed again.
+        this.grab()
+      } else if(this.enabled()) {
         this.unlocked=performance.now()
         this.action('pause')
       }
@@ -212,17 +231,41 @@ export class Controls {
   grab(diving=true) {
     const fullscreen=!!desktop||!!document.fullscreenElement||this.windowed.matches
     const want=diving&&fullscreen&&this.mouse.matches&&this.enabled()&&!document.hidden&&document.hasFocus()
-    if(want===this.locked) return
-    if(!want) { document.exitPointerLock(); return }
-    // Raw input avoids desktop pointer acceleration where it is available.
-    // Browsers may refuse without a recent gesture; the next click retries.
-    const lock=(options?:{unadjustedMovement:boolean})=>
-      (this.canvas.requestPointerLock as (o?:object)=>Promise<void>|undefined).call(this.canvas,options)
+    if(!want && this.delayedGrab) {
+      clearTimeout(this.delayedGrab)
+      this.delayedGrab=0
+    }
+    if(want===this.locked || this.lockState==='releasing') return
+    if(!want) {
+      this.lockState=diving?'held':'releasing'
+      document.exitPointerLock()
+    } else if(!this.locking && !this.delayedGrab && 'requestPointerLock' in this.canvas) {
+      // Chromium rejects bursts of lock requests. Only defer a grab during
+      // rapid menu cycling, leaving drag steering available until then.
+      const now=performance.now()
+      this.grabs=this.grabs.filter(t=>now-t<4500)
+      if(this.grabs.length<9) {
+        this.grabs.push(now)
+        void this.requestLock()
+      } else {
+        this.delayedGrab=window.setTimeout(()=>{this.delayedGrab=0;this.grab()},this.grabs[0]+4500-now)
+      }
+    }
+  }
+  private async requestLock() {
+    this.locking=true
     try {
-      void lock({unadjustedMovement:true})?.catch((e:unknown)=>{
-        if(e instanceof DOMException&&e.name==='NotSupportedError') void lock()?.catch(()=>{})
-      })
-    } catch { /* Pointer lock is unavailable. */ }
+      await this.canvas.requestPointerLock(this.rawMouse?{unadjustedMovement:true}:undefined)
+      if(this.locked) this.lockState='held'
+      return
+    } catch(e) {
+      if(!(e instanceof DOMException)) throw e
+      // Other refusals need a new user gesture. Avoid spending two requests
+      // on every menu close where raw mouse input is unsupported.
+      if(!this.rawMouse||e.name!=='NotSupportedError') return
+      this.rawMouse=false
+    } finally { this.locking=false }
+    this.grab()
   }
   release(){
     this.padHelm.release()

@@ -10,14 +10,32 @@ It also runs in a browser: open `build/SubAqua.html` in one with WebGL 2 and har
 
 1. Hold **W** to follow the sand channel toward Coral Arch. Stop when **Scan Coral Arch** appears and press **F**. A scan samples the water when you press the button. The echo returns a moment later.
 2. Press **M** to select a site and set a course. Tap the gold diamond or press **G** to turn toward it. You control the engines. A straight bearing can cross a rock or ruin, so change depth or steer around obstacles.
-3. Use sonar within **15 m** of a site to record a photograph, a journal entry and three notes. The same pulse identifies animals and schools within **28 m**. The sonar ring recharges in three seconds.
-4. Open **J** to replay the phrases, track an unknown species or observe a recorded animal within **44 m**. Steer to leave the observation camera. After eight site surveys, listen for a returning call. Finding its source unlocks a hull finish in the pause menu.
+3. Use sonar within **15 m** of a site to record a photograph and a journal entry. Sites 01–08 each add three notes. The same pulse identifies animals and schools within **28 m**. The sonar ring recharges in three seconds.
+4. Open **J** to replay the phrases, track an unknown species or observe a recorded animal within **44 m**. After surveying sites 01–08, listen for a returning call. Finding its source unlocks a hull finish in the pause menu.
+
+To find a recorded animal again, select it in the field log and choose **Track again**. Follow the moving diamond. When **Observe** appears, release the helm and press **G**, use **LB** or tap the prompt. Steer to leave the camera. Your previous course resumes when you start observing.
 
 Try **N** in Lantern Grove. At night the kelp lights stand out against the moonlit surface and the sub leaves a trail of luminous plankton. You can keep exploring after completing the log.
 
 Keep holding **Rise** (**E**, right trigger or the up button on touchscreens) at the surface to peek above the waves. The camera lifts while Kestrel stays submerged. Steer to look around, try **N** for moonlight or press **P** to take a photo. Release Rise to return to your underwater view.
 
 The chase camera moves closer in tight spaces. If rock or the surface blocks its view, it temporarily switches to the cockpit and returns when there is room. Press **C** to stay in the cockpit by choice.
+
+## Dive to RMS Titanic
+
+Open the chart with **M**, select **09 · Titanic** northwest of the reef and choose **Set course**. Press **G** to face the descent line and approach near the surface. When the depth scale appears, release forward thrust and hold **Q** to descend. The cable has a numbered marker every 100 m.
+
+The bow lies at **3,800 m**. Allow about **12 minutes 40 seconds** for the descent, or **6 minutes 20 seconds** with **Shift** held. Face north to see the bow and press **F** to survey it. This dive is optional. You can resume partway down or use **Return to reef** in the pause menu to go back with your discoveries.
+
+In this playtest build, **Teleport to wreck** on the Titanic chart takes you straight to the bow. You still need to scan it. **Set course** keeps the full dive, with a low rumble and creaking hull as the pressure rises.
+
+### Map the wreck
+
+After scanning the bow, rise to **3,795 m**. Face the cargo hatch with **G**, move over it and stop when the marker says **Dive**. Hold **Q** to descend to **3,809 m**, then level out with **R**. Ping within **4 m** of each room to record a photograph and a field note.
+
+From the forward hold, head north to the Grand Staircase. Pass under the clock into the dining saloon, continue through the boiler room and cross the gap to the engine room. You can scan in any order. Aqua marks on the sonar and chart show deck openings and side exits. Switch to the cockpit with **C** for a closer look. The layout and distance between the two sections are adapted for exploration.
+
+Open **Wreck log** on the Titanic chart or in the field log. Select a numbered room to see its clue or review its photograph and note. You can resume a partial survey by setting a course for Titanic again. Mapping all five rooms unlocks the **Liner** hull in the pause menu. The rooms count separately from the nine sites and the eight-part song.
 
 ## Controls
 
@@ -28,7 +46,7 @@ The chase camera moves closer in tight spaces. If rock or the surface blocks its
 | Aim and pitch | Drag the water, or I / K for pitch | Right stick |
 | Dive / rise | Q / E | Left / right trigger |
 | Boost | Hold Shift | Hold RB |
-| Face waypoint | G or click the diamond | LB |
+| Face waypoint / observe a tracked animal | G or click the diamond | LB |
 | Level out | R | B |
 | Sonar | F or click the radar | A |
 | Pilot / chase view | C | Y |
@@ -78,7 +96,7 @@ npm run build
 npm run preview
 ```
 
-For static hosting, serve the contents of `build/` together, with `index.html` as the entry point. For offline use, only `build/SubAqua.html` is needed. The game uses Three.js, procedural models, custom water and lighting shaders, and synthesized Web Audio. Fonts are bundled locally. Dependency notices are also in `build/THIRD-PARTY-NOTICES.txt`.
+For static hosting, serve the contents of `build/` together, with `index.html` as the entry point. For offline use, only `build/SubAqua.html` is needed. The game uses Three.js, procedural models, custom water and lighting shaders, and Web Audio. Fonts and pressure sounds are bundled locally. Dependency notices are also in `build/THIRD-PARTY-NOTICES.txt`.
 
 If motion is choppy, lower **Graphics** in the pause menu. Software WebGL rendering is substantially slower. With reduced motion enabled, the opening scene holds still until you interact, light changes are immediate and the final wildlife camera stays manual.
 
@@ -88,10 +106,10 @@ If motion is choppy, lower **Graphics** in the pause menu. Software WebGL render
 
 | Command | Coverage |
 | --- | --- |
-| `npm run test:ui` | Keyboard, mouse, fullscreen pointer grab, simulated multi-touch and gamepad, responsive menus, audio, storage and graphics recovery |
-| `npm run test:render` | Day and night at fourteen viewpoints, checking surface peeks, steep descents, WebGL errors and invalid colour values on HDR targets |
+| `npm run test:ui` | Keyboard, mouse, fullscreen pointer grab, simulated multi-touch and gamepad, responsive menus, wildlife tracking, audio, storage, graphics recovery, a Titanic dive, all five wreck records and the Liner unlock |
+| `npm run test:render` | Day and night at 22 viewpoints, checking surface peeks, steep descents, wreck interiors, WebGL errors and invalid colour values on HDR targets |
 | `npm run test:offline` | Standalone file with networking disabled, sonar, photo downloads, replacement and reloading a save. Run the build first. |
-| `npm run playtest` | A real-time voyage using the helm, chart and sonar. It visits all eight sites, records all nine species and checks the final reward. |
+| `npm run playtest` | A real-time voyage using the helm, chart and sonar. It visits sites 01–08, records all nine species and checks the final reward. |
 | `npm run check` | All of the above, including the production build |
 | `npm run test:desktop` | The Electron app with a temporary profile: pointer grab, pause menu, fullscreen toggle, photo saving and quitting. Run the build first. It needs a display, opens a window and briefly grabs the mouse. Set `SUBAQUA_APP=release/linux-unpacked/subaqua` to check the packaged app. |
 

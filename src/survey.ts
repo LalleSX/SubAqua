@@ -1,25 +1,31 @@
 import { Vector3 } from 'three'
-import { PING_RANGE, PING_SPEED, SPECIES_RANGE, SITE_RANGE, sites, species, type Species, type Sighting } from './world/chart.ts'
+import { OBSERVE_RANGE, PING_RANGE, PING_SPEED, SPECIES_RANGE, SITE_RANGE, sites, songSites, species, titanic, trench, trenchDistance, type Species, type Sighting } from './world/chart.ts'
 import { clamp } from './world/math.ts'
+import { ROOM_RANGE, wreckCourse, wreckRooms, type WreckRoom } from './world/wreck.ts'
 
 export const SAVE_KEY = 'subaqua.expedition.v1'
 export const RECHARGE = 3
 const validIds=new Set(sites.map(s=>s.id))
 const validSpecies=(id:unknown): id is Species => typeof id==='string' && Object.hasOwn(species,id)
 
-export type Discovery = { site: string | null, animals: Species[], complete: boolean }
-export type SurveySave = { found: string[], animals: Species[], target: string|null, tracking: Species|null, travel: number, deepest: number }
+export type Discovery = { site: string | null, room?: WreckRoom, animals: Species[], complete: boolean }
+export type SurveySave = { found: string[], rooms: string[], animals: Species[], target: string|null, tracking: Species|null, travel: number, deepest: number }
 export class Survey {
   found = new Set<string>()
+  rooms = new Set<string>()
   animals = new Set<Species>()
   target: string | null = sites[0].id
   tracking: Species|null = null
   origin = new Vector3()
   elapsed = Infinity
   private pending: Discovery|null = null
-  get recording() { return this.pending?.site }
+  private line={id:titanic.id,name:'Titanic · Descent line',position:titanic.position.clone()}
+  get recording() { return this.pending?.room?.id ?? this.pending?.site }
   get next() { return sites.find(s=>s.id===this.target) }
-  get complete() { return this.found.size===sites.length }
+  get nextRoom() { return wreckRooms.find(room=>!this.rooms.has(room.id)) }
+  get wreckComplete() { return this.rooms.size===wreckRooms.length }
+  get phrases() { return songSites.filter(s=>this.found.has(s.id)).length }
+  get complete() { return songSites.every(s=>this.found.has(s.id)) }
   get trackingCall() {
     return this.complete && !this.animals.has('aster') && (this.tracking==='aster'||(!this.tracking && this.target==='orrery'))
   }
@@ -35,14 +41,31 @@ export class Survey {
     }
     return best
   }
+  private roomAt(p:Vector3) {
+    if(p.y< -3700)return wreckRooms.find(r=>!this.rooms.has(r.id)&&p.distanceToSquared(r.position)<=ROOM_RANGE**2)
+  }
   // The marker and helm must agree even when a tracked animal swims into
   // scan range over an unsurveyed site.
   guidance(p:Vector3,sightings:Sighting[]) {
     const call=this.contact(p,sightings)
     const site=this.nearest(p)
+    const near=site&&p.distanceToSquared(site.position)<=SITE_RANGE**2?site:this.roomAt(p)
+    if(call && this.animals.has(call.id)) {
+      const watch=!near&&p.distanceToSquared(call.position)<OBSERVE_RANGE**2?call.id:undefined
+      return {point:near??call,near,heard:false,watch}
+    }
     const heard=!!call && p.distanceToSquared(call.position)<=SPECIES_RANGE**2
-    const near=site&&p.distanceToSquared(site.position)<=SITE_RANGE**2?site:undefined
     const point=near&&!heard?near:call??this.next
+    // Approach the drop from above the reef. Once inside, allow the pilot
+    // to realign with the cable at the current depth without climbing back.
+    if(point===titanic && p.y-titanic.position.y>60) {
+      if(Math.hypot(p.x-titanic.position.x,p.z-titanic.position.z)<=6) return {point,near,heard,descending:true}
+      this.line.position.y=trenchDistance(p.x,p.z)<trench.rim?p.y:-4
+      return {point:this.line,near,heard}
+    }
+    if(point===titanic && this.found.has(titanic.id) && this.nextRoom) {
+      return {point:wreckCourse(p,this.nextRoom),near,heard}
+    }
     return {point,near,heard}
   }
   get radius() { return this.elapsed*PING_SPEED>PING_RANGE ? -1 : this.elapsed*PING_SPEED }
@@ -71,6 +94,8 @@ export class Survey {
       if(!this.animals.has(creature.id) && p.distanceToSquared(creature.position)<=SPECIES_RANGE**2) list.add(creature.id)
     }
     this.pending={site:id,animals:[...list],complete:false}
+    const room=this.roomAt(p)
+    if(room)this.pending.room=room
     return true
   }
 
@@ -81,9 +106,15 @@ export class Survey {
     this.pending=null
     if(result.site) {
       this.found.add(result.site)
-      if(result.site===this.target || !this.target) this.target=this.nearest(this.origin)?.id ?? null
-      result.complete=this.complete
+      if(result.site===this.target || !this.target) {
+        this.target=result.site===titanic.id?(this.wreckComplete?null:titanic.id):this.nearest(this.origin)?.id ?? null
+      }
+      result.complete=result.site!==titanic.id && this.complete
       if(result.complete) {this.target='orrery';this.tracking=null}
+    }
+    if(result.room) {
+      this.rooms.add(result.room.id)
+      if(this.wreckComplete && this.target===titanic.id)this.target=null
     }
     if(result.animals.includes('aster') && this.target==='orrery') this.target=null
     if(this.tracking && result.animals.includes(this.tracking))this.tracking=null
@@ -92,7 +123,7 @@ export class Survey {
   }
 
   save(travel:number, deepest:number):SurveySave {
-    return { found:[...this.found], animals:[...this.animals], target:this.target, tracking:this.tracking, travel, deepest }
+    return { found:[...this.found], rooms:[...this.rooms], animals:[...this.animals], target:this.target, tracking:this.tracking, travel, deepest }
   }
 
   restore(data:unknown) {
@@ -100,12 +131,12 @@ export class Survey {
     const raw=data as Partial<SurveySave>
     if(!Array.isArray(raw.found) || !Array.isArray(raw.animals)) return
     this.found=new Set(raw.found.filter(id=>validIds.has(id)))
+    this.rooms=new Set(Array.isArray(raw.rooms)?raw.rooms.filter(id=>wreckRooms.some(room=>room.id===id)):[])
     this.animals=new Set(raw.animals.filter(validSpecies))
     if(!this.complete) this.animals.delete('aster')
     this.target=raw.target===null || raw.target && validIds.has(raw.target) ? raw.target :
       sites.find(s=>!this.found.has(s.id))?.id ?? null
-    this.tracking=validSpecies(raw.tracking) && !this.animals.has(raw.tracking) &&
-      (raw.tracking!=='aster'||this.complete) ? raw.tracking:null
+    this.tracking=validSpecies(raw.tracking) && (raw.tracking!=='aster'||this.complete) ? raw.tracking:null
     this.elapsed=Infinity
     this.pending=null
   }

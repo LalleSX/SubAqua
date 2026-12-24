@@ -72,8 +72,14 @@ await play(async ({page,snap})=>{
   for(const [width,height] of [[320,568],[568,320],[390,844],[844,390],[768,1024]]) {
     await page.setViewportSize({width,height})
     await wait(()=>Math.abs(window.expedition.sea.camera.aspect-innerWidth/innerHeight)<1e-4)
-    for(const panel of ['hud','map','log','pause']) {
-      if(panel!=='hud') await tap('.tools [data-action='+panel+']')
+    for(const panel of ['hud','map','log','pause','wreck']) {
+      if(panel==='wreck') {
+        await tap('.tools [data-action=map]')
+        await page.getByRole('button',{name:'RMS Titanic'}).tap()
+        await tap('[data-id=teleport]')
+        await page.getByText('Scan RMS Titanic').waitFor()
+        await tap('.tools [data-action=map]')
+      } else if(panel!=='hud') await tap('.tools [data-action='+panel+']')
       await snap(dir+'/'+width+'-'+panel)
       const failures=await page.evaluate(panel=>{
         const area=document.getElementById(panel==='hud'?'hud':'panel')
@@ -95,6 +101,10 @@ await play(async ({page,snap})=>{
       },panel)
       assert.deepEqual(failures,[],width+' '+panel+': '+failures.join(', '))
       if(panel!=='hud')await tap('.close')
+      if(panel==='wreck') {
+        await tap('.tools [data-action=pause]')
+        await tap('[data-id=home]')
+      }
     }
   }
   console.log('Touch and responsive layout checks passed in '+dir)

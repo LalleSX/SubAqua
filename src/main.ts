@@ -8,7 +8,7 @@ import { Plankton } from './render/particles.ts'
 import { Survey, SAVE_KEY } from './survey.ts'
 import { byId, Instruments } from './ui/instruments.ts'
 import { Panels } from './ui/panels.ts'
-import { bearing, inChart, species, type Species } from './world/chart.ts'
+import { bearing, inChart, species, titanic, trench, type Species } from './world/chart.ts'
 import { plantReef } from './world/garden.ts'
 import { clamp } from './world/math.ts'
 import { Pilot } from './world/navigation.ts'
@@ -60,9 +60,9 @@ function dive(){
     if(value) {
       const data=JSON.parse(value)
       survey.restore(data)
-      sub.setPaint(data.finish,survey.animals.has('aster'))
+      sub.setPaint(data.finish,survey.animals.has('aster'),survey.wreckComplete)
       if(Number.isFinite(data.travel)) pilot.travel=Math.max(0,data.travel)
-      if(Number.isFinite(data.deepest)) pilot.deepest=clamp(data.deepest,16,130)
+      if(Number.isFinite(data.deepest)) pilot.deepest=clamp(data.deepest,16,trench.depth)
       if(Array.isArray(data.position)&&data.position.length===3&&data.position.every(Number.isFinite)) {
         const [x,y,z]=data.position
         if(inChart(x,z,-.01)&&!terrain.floor.blocked(pilot.position.clone().set(x,y,z),.75)) {
@@ -122,6 +122,7 @@ function dive(){
       still=false
       pilot.face()
       sub.watch(contact.position)
+      if(survey.tracking===id) {survey.tracking=null;save()}
       ui.show(species[id].name,'Observing · Steer to return to the helm',2.4)
     }
     return true
@@ -173,9 +174,26 @@ function dive(){
       sound.stopPlayback()
       return false
     },
+    teleport:()=>{
+      pilot.home()
+      pilot.position.copy(titanic.position)
+      pilot.position.x-=10
+      pilot.position.y+=5
+      pilot.position.z+=6
+      pilot.aim(.54,-.22)
+      pilot.deepest=Math.max(pilot.deepest,-pilot.position.y)
+      sub.watch()
+      sub.reveal=0
+      still=false
+      survey.tracking=null
+      survey.target=survey.found.has(titanic.id)&&survey.wreckComplete?null:titanic.id
+      save()
+      ui.show('Titanic · Bow',survey.found.has(titanic.id)?'Enter the cargo hatch behind the bow.':'Scan the bow to start the interior survey.',5)
+    },
     reset:erase=>{
       pilot.home()
       sub.watch()
+      if(survey.target===titanic.id && survey.found.has(titanic.id))survey.target=survey.nearest(pilot.position)?.id??null
       if(erase) {
         survey.restore({found:[],animals:[]})
         sub.setPaint(sub.finish.id,false)
@@ -209,7 +227,13 @@ function dive(){
       case 'night':toggleNight();break
       case 'level':sub.watch();pilot.face();pilot.pitch=0;sub.orbit=sub.elevation=0;break
       case 'align':{
-        const {point}=survey.guidance(pilot.position,wildlife.sightings)
+        const {point,watch}=survey.guidance(pilot.position,wildlife.sightings)
+        if(watch) {
+          const {thrust,steer,tilt,heave}=controls.read()
+          if(thrust||steer||tilt||heave)ui.show('Release the controls to observe','',1.8)
+          else observe(watch,true)
+          break
+        }
         if(!point) {ui.show('Choose a destination on the dive chart');break}
         still=false
         sub.watch()
@@ -279,7 +303,8 @@ function dive(){
     }
     const event=survey.step(delta)
     if(event) {
-      if(event.site)photos.record(event.site)
+      const photoId=event.room?.id??event.site
+      if(photoId)photos.record(photoId)
       if(event.animals.includes('aster')&&!moving&&!reduced&&!sub.firstPerson&&pilot.speed<2.5)observe('aster',true)
       ui.discovery(event,survey)
       if(event.site||event.animals.length) sound.found(event.site,event.complete,event.animals.includes('aster'))
@@ -297,7 +322,7 @@ function dive(){
     plankton.update(sea,sub,pilot.drive,delta,time)
     const call=survey.trackingCall?wildlife.sightings.find(s=>s.id==='aster')?.position:undefined
     const whale=wildlife.sightings.some(s=>s.id==='whale'&&s.position.distanceToSquared(pilot.position)<52**2)
-    sound.update(pilot.speed,-pilot.position.y,whale,sea.uniforms.night.value,call?{
+    sound.update(pilot.speed,-pilot.position.y,-pilot.velocity.y,whale,sea.uniforms.night.value,call?{
       pan:Math.sin(bearing(pilot.position,call)-sub.viewHeading),
       distance:pilot.position.distanceTo(call)
     }:undefined)

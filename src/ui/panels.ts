@@ -1,4 +1,4 @@
-import { bearing, chartUV, sites, species, type Species, SITE_RANGE, SPECIES_RANGE } from '../world/chart.ts'
+import { bearing, chartUV, chartView, RADIUS, sites, songSites, species, titanic, type Species, SITE_RANGE, SPECIES_RANGE } from '../world/chart.ts'
 import type { Pilot } from '../world/navigation.ts'
 import { finishes, type Kestrel } from '../render/kestrel.ts'
 import type { Quality } from '../render/ocean.ts'
@@ -10,13 +10,16 @@ import { byId } from './instruments.ts'
 import { desktop } from '../desktop.ts'
 import { paintChart } from './bathymetry.ts'
 import { illustration } from './illustrations.ts'
+import { ROOM_RANGE, wreckCourse, wreckRooms, type WreckRoom } from '../world/wreck.ts'
+import { wreckProfile } from './wreck-profile.ts'
 import './panels.css'
 
-type Page = 'pause'|'map'|'log'|'help'|'confirm'|'picture'
+type Page = 'pause'|'map'|'log'|'help'|'confirm'|'picture'|'wreck'
 type PanelActions = {
   onPause: (paused:boolean)=>void
   onChange: ()=>void
   reset:(erase:boolean)=>void
+  teleport:()=>void
   quality:(mode?:Quality)=>Quality
   sound:(change?:boolean)=>boolean
   night:(change?:boolean)=>boolean
@@ -49,6 +52,7 @@ export class Panels {
   private content=byId('content')
   private page:Page='pause'
   private chosen=0
+  private room?:WreckRoom
   private specimen:Species='manta'
   private pilot:Pilot
   private survey:Survey
@@ -78,13 +82,18 @@ export class Panels {
         this.chartDetail()
         return
       }
+      if(id.startsWith('room-')) {
+        this.room=wreckRooms[Number(id.slice(5))]
+        this.wreckDetail()
+        return
+      }
       if(id.startsWith('animal-')) {
         this.specimen=id.slice(7) as Species
         this.logDetail()
         return
       }
       if(id.startsWith('paint-')) {
-        this.sub.setPaint(id.slice(6),this.survey.animals.has('aster'))
+        this.sub.setPaint(id.slice(6),this.survey.animals.has('aster'),this.survey.wreckComplete)
         actions.onChange()
       }
       switch(id) {
@@ -101,8 +110,12 @@ export class Panels {
           return
         case 'resume':this.dialog.close();return
         case 'input-guide':this.gamepadHelp=!this.gamepadHelp;break
-        case 'pause':case 'log':case 'help':case 'map':case 'confirm': this.open(id);return
+        case 'pause':case 'log':case 'help':case 'map':case 'confirm':case 'wreck': this.open(id);return
         case 'home':case 'reset':actions.reset(id==='reset');this.dialog.close();return
+        case 'teleport':
+          actions.teleport()
+          this.dialog.close()
+          return
         case 'track': {
           const site=sites[this.chosen]
           this.sub.watch()
@@ -114,17 +127,17 @@ export class Panels {
         }
         case 'picture':this.open('picture');return
         case 'chart':{
-          this.page='map'
+          this.page=this.room?'wreck':'map'
           this.render()
           this.content.querySelector<HTMLButtonElement>('[data-id=picture]')?.focus()
           return
         }
         case 'retake':
-          if(this.nearChosen()) actions.retake(sites[this.chosen].id)
+          if(this.nearChosen()) actions.retake(this.photoSite.id)
           this.open('picture')
           return
         case 'download':{
-          const site=sites[this.chosen], url=actions.photographs.get(site.id)
+          const site=this.photoSite, url=actions.photographs.get(site.id)
           if(url){
             const link=document.createElement('a')
             link.href=url
@@ -135,7 +148,7 @@ export class Panels {
         }
         case 'follow':
           this.sub.watch()
-          this.survey.tracking=this.specimen
+          this.survey.tracking=this.survey.tracking===this.specimen?null:this.specimen
           actions.onChange()
           this.dialog.close()
           return
@@ -187,7 +200,17 @@ export class Panels {
     this.stopSong()
     this.page=page
     if(page==='help')this.gamepadHelp=document.documentElement.classList.contains('controller')
-    if(page==='map') this.chosen=Math.max(0,sites.findIndex(s=>s.id===this.survey.target))
+    if(page==='map') {
+      this.room=undefined
+      const current=this.pilot.position.y< -3700?titanic:sites[0]
+      this.chosen=sites.indexOf(this.survey.next??current)
+    }
+    if(page==='wreck') {
+      this.chosen=sites.indexOf(titanic)
+      const last=Array.from(this.survey.rooms).at(-1)
+      this.room=wreckRooms.find(r=>r.id===last)??wreckRooms[0]
+      byId('new').hidden=true
+    }
     if(page==='log') {
       byId('new').hidden=true
       this.specimen=this.survey.subject??Array.from(this.survey.animals).at(-1)??'manta'
@@ -227,7 +250,7 @@ export class Panels {
         break
       case 'confirm':
         this.content.innerHTML=this.header('Reset expedition?','Start over')+
-          '<p>This clears surveyed sites, chart photographs, wildlife entries, unlocks and dive statistics on this device.</p>'+
+          '<p>This clears surveyed sites, wreck records, photographs, wildlife entries, unlocks and dive statistics on this device.</p>'+
           '<div class="panel-row">'+button('pause','Keep my log',undefined,'primary')+button('reset','Reset expedition',undefined,'danger')+'</div>'
         break
       case 'help':
@@ -240,21 +263,39 @@ export class Panels {
             'On touchscreens, push the stick beyond its rim to boost. Drag the water to aim, change depth with the arrows and tap sonar to scan. In fullscreen the mouse steers directly, and Esc pauses to free the pointer.'))+'</p>'+
           '<div class="panel-row">'+button('resume','Resume dive',undefined,'primary')+button('input-guide',this.gamepadHelp?'Keyboard':'Gamepad')+button('pause','Settings')+'</div>'
         break
-      case 'map':
+      case 'map':{
+        const view=chartView(this.pilot.position)
         this.content.innerHTML=this.header('Dive chart',survey.found.size+' of '+sites.length+' sites surveyed')+
-          '<div class="map-body"><div class="chart"><canvas id="chart" role="img" aria-label="Depth contours, your location, and the route to the selected site"></canvas>'+
+          '<div class="map-body"><div class="chart'+(view.radius>RADIUS?' wide':'')+'"><canvas id="chart" role="img" aria-label="Depth contours, your location, and the route to the selected site"></canvas>'+
           sites.map((s,i)=>{
-            const [x,y]=chartUV(s.position.x,s.position.z)
-            return '<button class="pin '+(survey.found.has(s.id)?'known':'')+'" aria-label="'+s.name+'" style="left:'+100*x+'%;top:'+100*y+'%" data-id="site-'+i+'">'+(survey.found.has(s.id)?icon('check'):two(i+1))+'</button>'
-          }).join('')+'</div><div class="site-detail"><div id="chart-detail"></div><div class="panel-row">'+button('track','Set course','route','primary')+'</div></div></div>'+
+            const [x,y]=chartUV(s.position.x,s.position.z,view)
+            return '<button class="pin '+(survey.found.has(s.id)?'known':'')+'" aria-label="'+s.name+'" style="left:'+100*x+'%;top:'+100*y+'%" data-id="site-'+i+'">'+
+              (s===titanic?'<span class="pin-label">Titanic</span>':'')+
+              (survey.found.has(s.id)?icon('check'):two(i+1))+'</button>'
+          }).join('')+'</div><div class="site-detail"><div id="chart-detail"></div><div class="panel-row">'+button('track','Set course','route','primary')+'</div>'+
+          '<div class="panel-row" id="shortcut">'+button('teleport','Teleport to wreck','depth')+'</div></div></div>'+
           '<div class="minor-row">'+button('log','Field log','log')+(survey.target||survey.tracking?button('clear','Clear waypoint'):'')+'</div>'
         this.chartDetail()
         break
+      }
+      case 'wreck':{
+        const next=survey.nextRoom
+        this.content.innerHTML=this.header('RMS Titanic','Wreck log · '+survey.rooms.size+' / '+wreckRooms.length+' rooms')+
+          '<div id="profile"></div><div class="rooms">'+wreckRooms.map((r,i)=>
+            '<button data-id="room-'+i+'" aria-label="'+r.name+(survey.rooms.has(r.id)?', recorded':'')+'">'+
+            two(i+1)+(survey.rooms.has(r.id)?icon('check'):'')+'</button>').join('')+'</div>'+
+          '<div id="room-detail" aria-live="polite"></div>'+
+          '<div class="survey-status">'+(next?'Next · '+(survey.found.has(titanic.id)?next.name+' · Scan within '+ROOM_RANGE+' m':'Survey the bow'):'Survey complete · Liner hull unlocked')+'</div>'+
+          '<div class="panel-row">'+button('map','Dive chart','map')+
+          (next&&(survey.target!==titanic.id||survey.tracking)?button('track','Follow survey','route','primary'):button('resume','Resume dive','play','primary'))+'</div>'
+        this.wreckDetail()
+        break
+      }
       case 'picture':{
-        const site=sites[this.chosen]
+        const site=this.photoSite
         this.content.innerHTML=this.header(site.name,'Chart photograph')+
           '<div id="print"></div><p>'+site.note+'</p>'+
-          '<div class="panel-row">'+button('chart','Back to chart','map')+
+          '<div class="panel-row">'+button('chart',this.room?'Wreck log':'Back to chart',this.room?'log':'map')+
           button('download','Save image','download','primary')+'</div>'+
           (this.nearChosen()?'<div class="minor-row">'+button('retake','Replace with current view','camera')+'</div>':'')+
           (a.photographs.limited?'<p class="small">Photo storage is full or unavailable. New images last until this page is closed.</p>':'')
@@ -269,7 +310,9 @@ export class Panels {
           }).join('')+'</div><div id="log-entry"></div>'+
           this.song()+
           '<div class="stats"><span>'+survey.found.size+' / '+sites.length+' sites</span><span>'+Math.round(this.pilot.travel)+' m traveled</span><span>'+this.pilot.deepest.toFixed(1)+' m deepest</span></div>'+
-          '<div class="panel-row">'+button('map','Site notes','map')+button('resume','Resume dive','play','primary')+'</div>'
+          '<div class="panel-row">'+button('map','Site notes','map')+
+          (survey.rooms.size||survey.found.has(titanic.id)?button('wreck','Wreck log','depth'):'')+
+          button('resume','Resume dive','play','primary')+'</div>'
         this.logDetail()
         break
     }
@@ -279,9 +322,9 @@ export class Panels {
     const color=(hex:number)=>'#'+hex.toString(16).padStart(6,'0')
     return '<div class="paints" role="group" aria-label="Hull finish"><span>Hull<span>'+this.sub.finish.name+'</span></span>'+
       finishes.map(f=>{
-        const locked=f.id==='aster'&&!this.survey.animals.has('aster')
+        const locked=f.id==='aster'&&!this.survey.animals.has('aster') || f.id==='liner'&&!this.survey.wreckComplete
         const selected=f===this.sub.finish
-        const title=locked?'Follow the final call to unlock this finish':f.name
+        const title=locked?(f.id==='liner'?'Map all five Titanic rooms to unlock Liner':'Follow the final call to unlock this finish'):f.name
         return '<button data-id="paint-'+f.id+'" aria-label="'+title+'" title="'+title+'"'+
           ' aria-pressed="'+selected+'"'+(locked?' disabled':'')+' style="--hull:'+color(f.body)+';--pod:'+color(f.pods)+'">'+
           (locked?icon('lock'):selected?icon('check'):'')+'</button>'
@@ -290,21 +333,29 @@ export class Panels {
 
   private song() {
     const {found,complete}=this.survey, on=this.actions.sound()
-    const bars=sites.map(site=>'<span class="'+(found.has(site.id)?'heard':'')+'">'+
+    const count=this.survey.phrases
+    const bars=songSites.map(site=>'<span class="'+(found.has(site.id)?'heard':'')+'">'+
       site.phrase.map(note=>'<i style="height:'+(6+note*.85)+'px"></i>').join('')+'</span>').join('')
-    const label=!found.size?'Scan a site to hear its echo':!on?'Sound off':complete?'Play the song':'Play echoes'
-    return '<div id="song"><button data-id="song"'+(!found.size||!on?' disabled':'')+'>'+
+    const label=!count?'Scan a reef site to hear its echo':!on?'Sound off':complete?'Play the song':'Play echoes'
+    return '<div id="song"><button data-id="song"'+(!count||!on?' disabled':'')+'>'+
       icon('play')+'<span id="song-label">'+label+'</span>'+
       '<span class="melody" aria-hidden="true">'+bars+'</span>'+
-      '<span class="tally">'+found.size+' / '+sites.length+'</span></button></div>'
+      '<span class="tally">'+count+' / '+songSites.length+'</span></button></div>'
   }
 
+  private get photoSite() { return this.room??sites[this.chosen] }
   private nearChosen() {
-    const site=sites[this.chosen]
-    return this.survey.found.has(site.id)&&site.position.distanceTo(this.pilot.position)<=SITE_RANGE
+    const site=this.photoSite
+    return (this.room?this.survey.rooms:this.survey.found).has(site.id)&&
+      site.position.distanceTo(this.pilot.position)<=(this.room?ROOM_RANGE:SITE_RANGE)
+  }
+  private photoButton() {
+    if(this.actions.photographs.get(this.photoSite.id))
+      return '<button data-id="picture" id="proof" aria-label="View chart photograph">'+icon('expand')+'</button>'
+    return this.nearChosen()?button('retake','Log current view','camera'):''
   }
   private placePhoto(frame:HTMLElement) {
-    const site=sites[this.chosen]
+    const site=this.photoSite
     const src=this.actions.photographs.get(site.id)
     if(!src)return
     const image=new Image()
@@ -312,25 +363,38 @@ export class Panels {
     image.src=src
     frame.prepend(image)
   }
+  private wreckDetail() {
+    const room=this.room!, known=this.survey.rooms.has(room.id)
+    byId('profile').innerHTML=wreckProfile(this.survey.rooms,room.id)
+    for(const [i,b] of this.content.querySelectorAll('.rooms button').entries())
+      b.setAttribute('aria-pressed',String(wreckRooms[i]===room))
+    byId('room-detail').innerHTML=(known?this.photoButton():'')+
+      '<div><div class="overline">'+(known?'Recorded':'Uncharted')+' · 3,809 m</div>'+
+      '<h2>'+room.name+'</h2><p>'+(known?room.note:room.hint)+'</p></div>'
+    if(byId('proof'))this.placePhoto(byId('proof'))
+  }
   private chartDetail() {
-    const site=sites[this.chosen], p=site.position
-    const dist=this.pilot.position.distanceTo(p)
+    const site=sites[this.chosen]
     const known=this.survey.found.has(site.id)
+    const next=site===titanic && known && this.pilot.position.y<= -3740 && this.survey.nextRoom
+    const destination=next?wreckCourse(this.pilot.position,next):site
+    const p=destination.position,dist=this.pilot.position.distanceTo(p)
     const signal=this.survey.complete && !this.survey.animals.has('aster') && site.id==='orrery'
-    this.content.querySelector('[data-id=track]')!.innerHTML=icon('route')+(signal?'Track the call':'Set course')
-    const picture=known&&this.actions.photographs.get(site.id)
+    // Temporary playtest shortcut. Keep Set course as the normal descent.
+    byId('shortcut').hidden=site!==titanic
+    this.content.querySelector('[data-id=track]')!.innerHTML=icon('route')+(signal?'Track the call':next?'Follow survey':'Set course')
     const angle=heading(bearing(this.pilot.position,p))
-    paintChart(byId<HTMLCanvasElement>('chart'),this.pilot,p)
+    paintChart(byId<HTMLCanvasElement>('chart'),this.pilot,p,this.survey)
     for(const pin of this.content.querySelectorAll('button.pin')) {
       pin.setAttribute('aria-pressed',String(pin.getAttribute('data-id')==='site-'+this.chosen))
     }
     byId('chart-detail').innerHTML='<div class="overline">'+two(this.chosen+1)+' &nbsp; '+site.region+'</div>'+
       '<h2>'+site.name+'</h2>'+
-      (picture?'<button data-id="picture" id="proof" aria-label="View chart photograph">'+icon('expand')+'</button>':
-        this.nearChosen()?button('retake','Log current view','camera'):'')+
-      '<div class="coords">'+Math.round(dist)+' m away · '+angle+'° · '+(-p.y).toFixed(0)+' m deep</div>'+
-      (known?'<em>'+icon('check')+' Surveyed</em>':'')+'<p>'+(signal?'A ninth voice is circling above the rings. Follow the moving marker and ping within '+SPECIES_RANGE+' m to identify it.':known?site.note:site.hint)+'</p>'
-    if(picture)this.placePhoto(byId('proof'))
+      (known?this.photoButton():'')+
+      '<div class="coords">'+(next?destination.name+'<br>':'')+Math.round(dist)+' m away · '+angle+'° · '+(-p.y).toFixed(0)+' m deep</div>'+
+      (known?'<em>'+icon('check')+' Surveyed</em>':'')+'<p>'+(signal?'A ninth voice is circling above the rings. Follow the moving marker and ping within '+SPECIES_RANGE+' m to identify it.':known?site.note:site.hint)+'</p>'+
+      (site===titanic?button('wreck','Wreck log · '+this.survey.rooms.size+' / '+wreckRooms.length,'log'):'')
+    if(byId('proof'))this.placePhoto(byId('proof'))
   }
   private logDetail() {
     const known=this.survey.animals.has(this.specimen), data=species[this.specimen]
@@ -340,8 +404,9 @@ export class Panels {
       turtle:'among the kelp in Lantern Grove',whale:'in the channel above Whalefall',jelly:'inside Moonbell Drift',lantern:'in the waters around the Orrery'
     }
     const watch=known&&this.actions.observe(this.specimen)
+    const follow=this.survey.tracking===this.specimen?'Stop tracking':known?'Track again':this.specimen==='aster'?'Track call':'Track signal'
     byId('log-entry').innerHTML='<div class="entry-title"><h2>'+(known?data.name:'Unidentified contact')+'</h2>'+
-      (known?watch?button('observe','Observe','camera'):'':button('follow',this.specimen==='aster'?'Track call':'Track signal','route'))+'</div><p>'+
+      (watch?button('observe','Observe','camera'):button('follow',follow,'route'))+'</div><p>'+
       (known?data.note+(this.specimen==='aster'?' The matching hull finish is now in the pause menu.':''):
         'Look '+waters[this.specimen]+'. Ping within '+SPECIES_RANGE+' m to record a sighting.')+'</p>'
   }

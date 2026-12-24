@@ -95,6 +95,10 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
   background:#0b2338; border-color:#a1dbdf91;
 }
 #content .pin.known { color:var(--aqua); }
+.pin-label { position:absolute; bottom:calc(100% + 6px); color:var(--ice); font:600 13px 'Space Grotesk',sans-serif; text-shadow:0 1px 3px #001421; }
+.chart.wide { container-type:inline-size; }
+.wide .pin-label { bottom:auto; right:calc(100% + 9px); }
+#content .chart.wide .pin { width:min(32px,9.8cqw); min-height:min(32px,9.8cqw); }
 #content .pin[aria-pressed=true] { border-color:var(--gold); color:#132835; background:var(--gold); box-shadow:0 0 0 5px #ffcf562e; }
 .site-detail h2 { font-size:29px; }
 .site-detail .coords { margin:10px 0 17px; color:#cee7ef; font:500 13px/1.6 var(--mono); }
@@ -173,6 +177,7 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
 @media (min-width:540px) and (max-height:590px) {
   #panel[data-page=map] { width:min(840px,96vw); padding:14px; }
   [data-page=map] #content { display:grid; grid-template-columns:min(43%, 84dvh) 1fr; column-gap:22px; }
+  [data-page=map] #content:has(.chart.wide) { grid-template-columns:min(49%, 84dvh) 1fr; column-gap:14px; }
   #panel[data-page=map] .overline { grid-column:2; font-size:10px; align-self:end; }
   #panel[data-page=map] h1 { grid-column:2; font-size:24px; margin:4px 0 6px; }
   .map-body { display:contents; }
@@ -222,4 +227,43 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
 @media (max-height:590px) and (orientation:landscape) {
   #content #proof { height:70px; width:110px; float:right; margin:4px 0 7px 10px; }
   .site-detail .panel-row { clear:both; }
+}
+#content .paints [data-id=paint-liner] { color:white; }
+#content .paints [data-id=paint-liner]::before {
+  background:linear-gradient(30deg,#d43d2c 24%,var(--hull) 25% 60%,var(--pod) 61% 66%,#ffedc7 67%);
+}
+#chart-detail [data-id=wreck] { color:var(--aqua); width:100%; margin-bottom:10px; }
+#panel[data-page=wreck] { width:min(716px,94vw); }
+.rooms { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin:12px 0 22px; }
+#content .rooms button { font:500 14px var(--mono); color:var(--muted); }
+.rooms button svg { width:16px; color:var(--aqua); }
+#content .rooms [aria-pressed=true] { border-color:var(--gold); color:var(--gold); background:#ffd26912; }
+#room-detail { display:flex; align-items:center; gap:22px; min-height:146px; }
+#room-detail #proof { flex:0 0 41%; height:148px; margin:0; float:none; }
+#room-detail p { margin:0; }
+.survey-status { border-top:1px solid #91c8db2e; margin-top:20px; padding:16px 0; color:var(--aqua); font-size:14px; }
+@media (max-width:530px) {
+  #room-detail { display:block; min-height:0; }
+  #room-detail #proof { width:100%; height:130px; margin-bottom:12px; }
+  .rooms { gap:4px; margin:8px 0 16px; }
+  #content .rooms button { gap:3px; font-size:12px; }
+  .rooms button svg { width:12px; }
+  #panel[data-page=log] .panel-row { flex-wrap:wrap; }
+  #panel[data-page=log] .panel-row button { flex-basis:40%; }
+}
+@media (min-width:540px) and (max-height:590px) {
+  #panel[data-page=wreck] { width:min(940px,96vw); padding:16px; }
+  [data-page=wreck] #content { display:grid; grid-template-columns:45% 1fr; column-gap:16px; }
+  #panel[data-page=wreck] h1 { font-size:24px; margin:4px 0 10px; }
+  [data-page=wreck] .overline { font-size:10px; letter-spacing:.04em; }
+  .rooms { gap:4px; margin:8px 0; }
+  #content .rooms button { gap:2px; min-height:36px; font-size:12px; }
+  .rooms button svg { width:13px; }
+  #room-detail { grid-area:1/2/5/3; display:block; min-height:0; padding-right:14px; }
+  #room-detail #proof { width:calc(100% - 24px); height:clamp(54px,19vh,110px); margin:0 0 6px; }
+  #room-detail h2 { font-size:19px; margin:4px 0; }
+  #room-detail p { font-size:13px; line-height:1.35; }
+  .survey-status { grid-column:1/-1; margin:4px 0 0; padding:7px 0; font-size:12px; }
+  [data-page=wreck] .panel-row { grid-column:1/-1; }
+  [data-page=wreck] #content .panel-row button { min-height:36px; }
 }

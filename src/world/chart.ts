@@ -1,16 +1,23 @@
 import { Vector3 } from 'three'
-import { clamp, noise, ridgeNoise, smooth } from './math.ts'
+import { clamp, mix, noise, ridgeNoise, smooth } from './math.ts'
 
 export const CENTER_Z = -68
 export const RADIUS = 188
 export const START = new Vector3(0, -16, 0)
 export const SITE_RANGE = 15
 export const SPECIES_RANGE = 28
+export const OBSERVE_RANGE = 44
 export const PING_RANGE = 105
 export const PING_SPEED = 38
 
+// The long axis of the trench follows the wreck north from the descent line.
+export const trench = { x:-89, z:-151, length:192, lip:135, depth:3815, rim:42, base:31, bank:54 }
+export function trenchDistance(x:number,z:number) {
+  return Math.hypot(x-trench.x,z-clamp(z,trench.z-trench.length,trench.z))
+}
+
 // Y is height above sea level. The shallow lagoon drains over two shelves into the rift.
-export function seabed(x: number, z: number) {
+export function reefFloor(x: number, z: number) {
   const n = ridgeNoise(x * .023 + 17, z * .023 - 6) - .5
   const shelf = -z + x * .17 + 20 * n + 7 * Math.sin(x * .07)
   const lower = smooth(46, 126, shelf)
@@ -24,7 +31,29 @@ export function seabed(x: number, z: number) {
     + 3 * Math.sin(x * .054 - z * .019) * smooth(10, 56, Math.hypot(x, z)))
 }
 
+export function seabed(x:number,z:number) {
+  const r=trenchDistance(x,z)
+  if(r<=trench.rim) return mix(-trench.depth,-trench.lip,clamp((r-trench.base)/(trench.rim-trench.base)))
+  const reef=reefFloor(x,z)
+  return r>=trench.bank?reef:mix(-trench.lip,reef,smooth(trench.rim,trench.bank,r))
+}
+
 export function zone(x: number, z: number, y: number) {
+  if(y< -3780 && Math.abs(x-trench.x)<18) {
+    const aft=trench.z-z
+    if(aft>175) return 'Titanic · Stern'
+    if(aft>138) return 'Titanic · Engine room'
+    if(aft>122) return 'Titanic · Debris field'
+    if(aft>100) return 'Titanic · Boiler room'
+    if(aft>81) return 'Titanic · Saloon'
+    if(aft>61) return 'Titanic · Grand Staircase'
+    if(aft>45) return 'Titanic · Bridge'
+    if(aft>14) return 'Titanic · Forward hold'
+  }
+  if (y < -3700) return 'Titanic Wreck Site'
+  if (y < -1000) return 'Midnight Zone'
+  if (y < -200) return 'Twilight Zone'
+  if (trenchDistance(x,z)<trench.rim) return 'Titanic Descent'
   if (y < -77 || z < -178) return 'Midnight Rift'
   if (z < -91 && x > 43) return 'Ember Basin'
   if (z < -113) return 'Twilight Veil'
@@ -36,7 +65,7 @@ export function zone(x: number, z: number, y: number) {
 }
 
 export function inChart(x: number, z: number, padding = 0) {
-  return Math.hypot(x, z - CENTER_Z) < RADIUS - padding
+  return Math.hypot(x, z - CENTER_Z) < RADIUS - padding || trenchDistance(x,z)<trench.rim-padding
 }
 
 function site(id: string, name: string, x: number, z: number, altitude: number, phrase: [number,number,number], hint: string, note: string) {
@@ -44,7 +73,7 @@ function site(id: string, name: string, x: number, z: number, altitude: number, 
   return { id, name, position: new Vector3(x, y, z), phrase, hint, note, region: zone(x, z, y) }
 }
 
-export const sites = [
+export const songSites = [
   site('arch', 'Coral Arch', 1, -32, 7.4, [7, 12, 16],
     'Follow the sand channel beneath the arch.',
     'The pillars look like separate islands from above. Down here, a garden of fans and sponges connects them. I switched off the motors and heard three notes in the stone.'),
@@ -70,6 +99,13 @@ export const sites = [
     'Descend into the rift and pass between the rings.',
     'Enormous bearings turn without a sound. Each one answers a different frequency. The whole valley seems to be part of a single instrument.'),
 ]
+export const titanic = {
+  id:'titanic', name:'RMS Titanic', position:new Vector3(trench.x, -trench.depth+15, trench.z),
+  region:zone(trench.x,trench.z,-trench.depth),
+  hint:'Optional deep dive. Approach near the surface. When the depth scale appears, stop and hold Dive. Allow 13 minutes, or 6 with boost. Face north for the bow.',
+  note:'The rail came into view first, then the anchors. Just behind the bow, an open cargo hatch leads into the hold. Beyond the staircase and boilers, the stern lies across a gap in the hull.'
+}
+export const sites = [...songSites,titanic]
 export type Site = typeof sites[number]
 
 export const species = {
@@ -90,6 +126,11 @@ export function bearing(from: Vector3, to: Vector3) {
   return Math.atan2(to.x - from.x, from.z - to.z)
 }
 
-export function chartUV(x: number, z: number) {
-  return [clamp(.5 + x / (2 * RADIUS)), clamp(.5 + (z - CENTER_Z) / (2 * RADIUS))]
+const reefChart={x:0,z:CENTER_Z,radius:RADIUS}
+const wideChart={x:-37,z:-140,radius:272}
+export function chartView(p:Vector3) {
+  return Math.hypot(p.x,p.z-CENTER_Z)>RADIUS-10 || p.y< -3700 ? wideChart : reefChart
+}
+export function chartUV(x: number, z: number, view=reefChart) {
+  return [clamp(.5 + (x-view.x) / (2 * view.radius)), clamp(.5 + (z-view.z) / (2 * view.radius))]
 }

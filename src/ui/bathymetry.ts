@@ -1,21 +1,28 @@
-import { CENTER_Z, RADIUS, seabed, chartUV } from '../world/chart.ts'
+import { inChart, seabed, chartUV, chartView, trench } from '../world/chart.ts'
 import type { Pilot } from '../world/navigation.ts'
 import { TAU, clamp, mix } from '../world/math.ts'
+import { wreckRooms } from '../world/wreck.ts'
+import type { Survey } from '../survey.ts'
 
 const stops = [
   [0,14,100,111],[25,10,75,93],[50,6,46,74],[75,10,33,61],[120,11,18,40]
 ]
-let image:HTMLCanvasElement|undefined
+const charts=new Map<number,HTMLCanvasElement>()
 
 /** Shade the same height function used by the collision model, with 5 m contours. */
-function contours() {
-  if(image) return image
-  image=document.createElement('canvas')
+function contours(view:ReturnType<typeof chartView>) {
+  const cached=charts.get(view.radius)
+  if(cached) return cached
+  const image=document.createElement('canvas')
   const s=image.width=image.height=620
   const context=image.getContext('2d')!
   const raster=context.createImageData(s,s)
   const heights=new Float32Array(s*s)
-  for(let i=0;i<s*s;i++) heights[i]=-seabed(((i%s)/s-.5)*RADIUS*2,CENTER_Z+(Math.floor(i/s)/s-.5)*RADIUS*2)
+  for(let i=0;i<s*s;i++) {
+    const x=view.x+((i%s)/s-.5)*view.radius*2,z=view.z+(Math.floor(i/s)/s-.5)*view.radius*2
+    heights[i]=-seabed(x,z)
+    raster.data[i*4+3]=inChart(x,z)?255:50
+  }
   for(let i=0;i<s*s;i++) {
     const d=heights[i]
     const k=clamp(Math.floor(d/25),0,3)
@@ -25,19 +32,49 @@ function contours() {
     const light=clamp((dx+dy-2*d)*18,-18,18)
     const line=Math.floor(dx/5)!==Math.floor(d/5)||Math.floor(dy/5)!==Math.floor(d/5)
     for(let c=0;c<3;c++) raster.data[i*4+c]=mix(lo[c+1],hi[c+1],w)+light+(line?21:0)
-    raster.data[i*4+3]=255
   }
   context.putImageData(raster,0,0)
+  charts.set(view.radius,image)
   return image
 }
 
-export function paintChart(canvas:HTMLCanvasElement,pilot:Pilot,selected: {x:number,z:number}) {
+// Draw in metres relative to the bow, with the stern to the north.
+export function wreckPlan(ctx:CanvasRenderingContext2D,x:number,y:number,scale:number,survey:Survey,yaw=0) {
+  ctx.save()
+  ctx.translate(x,y)
+  ctx.rotate(-yaw)
+  ctx.scale(scale,-scale)
+  ctx.fillStyle='#9cc6c642';ctx.strokeStyle='#b8e4edbb';ctx.lineWidth=1
+  ctx.beginPath()
+  ctx.moveTo(0,5);ctx.quadraticCurveTo(14,22,14,56)
+  ctx.lineTo(14,122);ctx.lineTo(-14,122);ctx.lineTo(-14,56);ctx.quadraticCurveTo(-14,22,0,5)
+  ctx.moveTo(-13,138);ctx.lineTo(13,138);ctx.lineTo(13,177)
+  ctx.quadraticCurveTo(0,206,-13,177);ctx.closePath()
+  ctx.fill();ctx.stroke()
+  ctx.fillStyle='#7bf4df'
+  for(const d of [23,73,110,150,163]) ctx.fillRect(-3,d-3,6,6)
+  for(const d of [39,94,163]) for(const side of [-1,1]) ctx.fillRect(side*13-2,d-4,4,8)
+  if(survey.found.has('titanic')||survey.rooms.size) {
+    const next=survey.target==='titanic'&&!survey.tracking?survey.nextRoom:undefined
+    for(const room of wreckRooms) {
+      ctx.beginPath()
+      ctx.arc(0,trench.z-room.position.z,room===next?6.6:5.4,0,TAU)
+      ctx.lineWidth=room===next?2.5:1.6
+      ctx.strokeStyle=room===next?'#ffdb72':survey.rooms.has(room.id)?'#70ffe8':'#c3eeff99'
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
+}
+
+export function paintChart(canvas:HTMLCanvasElement,pilot:Pilot,selected: {x:number,z:number},survey:Survey) {
   const size=canvas.width=canvas.height=840
+  const view=chartView(pilot.position)
   const ctx=canvas.getContext('2d')!
   ctx.fillStyle='#061d2f';ctx.fillRect(0,0,size,size)
   ctx.save()
   ctx.beginPath();ctx.arc(size/2,size/2,size/2-2,0,TAU);ctx.clip()
-  ctx.drawImage(contours(),0,0,size,size)
+  ctx.drawImage(contours(view),0,0,size,size)
   ctx.fillStyle='#b8f1ff1f'
   for(let i=0;i<=12;i++){
     ctx.fillRect(i*size/12,0,1.7,size)
@@ -47,12 +84,16 @@ export function paintChart(canvas:HTMLCanvasElement,pilot:Pilot,selected: {x:num
   ctx.lineWidth=2.2
   ctx.beginPath();ctx.arc(size/2,size/2,size/2-2,0,TAU);ctx.stroke()
   ctx.restore()
-  const [u,v]=chartUV(pilot.position.x,pilot.position.z)
-  const [x,y]=chartUV(selected.x,selected.z)
+  const [u,v]=chartUV(pilot.position.x,pilot.position.z,view)
+  const [x,y]=chartUV(selected.x,selected.z,view)
   ctx.strokeStyle='#ffda78';ctx.lineWidth=3.5
   ctx.setLineDash([10,11])
   ctx.beginPath();ctx.moveTo(u*size,v*size);ctx.lineTo(x*size,y*size);ctx.stroke()
   ctx.setLineDash([])
+  if(pilot.position.y< -3700) {
+    const [a,b]=chartUV(trench.x,trench.z,view)
+    wreckPlan(ctx,a*size,b*size,size/(2*view.radius),survey)
+  }
   ctx.save()
   ctx.translate(u*size,v*size)
   ctx.rotate(pilot.heading)
@@ -68,7 +109,7 @@ export function paintChart(canvas:HTMLCanvasElement,pilot:Pilot,selected: {x:num
   ctx.font='600 25px "Space Grotesk",sans-serif'
   ctx.fillText('N',419,39)
   ctx.fillStyle='#e2f4fc99'
-  ctx.fillRect(29,798,size*50/(2*RADIUS),3)
+  ctx.fillRect(29,798,size*50/(2*view.radius),3)
   ctx.textAlign='left';ctx.font='500 23px "Plex Mono",monospace'
   ctx.fillText('50 m',29,783)
 }

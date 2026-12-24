@@ -41,10 +41,11 @@ const rotation = new Matrix4()
 
 // Each pool adds a little light to the surrounding rock and a tint to the
 // water. The ranges overlap gradually when crossing between habitats.
-function pool(id:string, lift:number, reach:number, light:number, energy:number, tint:number, mix:number) {
+function pool(id:string, lift:number, reach:number, light:number, energy:number, tint:number, mix:number, aft=0) {
   const p=sites.find(s=>s.id===id)!.position.clone()
   p.y+=lift
-  return { p,reach,light:rgb(light).multiplyScalar(energy),tint:rgb(tint),mix,d:0 }
+  p.z-=aft
+  return { id,p,reach,light:rgb(light).multiplyScalar(energy),tint:rgb(tint),mix,d:0 }
 }
 const pools=[
   pool('forest', 2, 24, 0xffc749,.44,0x09866d,.63),
@@ -53,7 +54,13 @@ const pools=[
   pool('bones', -3, 21, 0x39ffe9,.71,0x0e97a9,.22),
   pool('bloom', -3, 32, 0x755bff,1.46,0x4332aa,.6),
   pool('vents', -5, 28, 0xff4915,2.95,0x5d2739,.3),
-  pool('orrery', 0, 29, 0x38dfff,1.87,0x172b87,.52)
+  pool('orrery', 0, 29, 0x38dfff,1.87,0x172b87,.52),
+  pool('titanic', 13, 69, 0x8bdfff,2.1,0x084963,.32),
+  pool('titanic', 5, 58, 0x83c8eb,1.3,0x093d56,.22,39),
+  pool('titanic', 9, 52, 0x83e7fa,1.6,0x084963,.25,73),
+  pool('titanic', 8, 52, 0x7bbccd,1.4,0x0b3545,.26,110),
+  pool('titanic', 10, 59, 0x80e0f9,1.75,0x083b5c,.25,150),
+  pool('titanic', 5, 53, 0x85d5ff,1.54,0x084963,.23,194)
 ]
 export class Ocean {
   renderer: WebGLRenderer
@@ -201,10 +208,10 @@ export class Ocean {
     }
     pools.sort((a,b)=>a.d-b.d)
     for(let i=0;i<2;i++){
-      const {p,reach,light,d}=pools[i]
+      const {id,p,reach,light,d}=pools[i]
       centers.value[i].set(p.x,p.y,p.z,1/reach)
       const color=lights.value[i].copy(light)
-      if(p.y< -90 && chorus.value) color.setRGB(2.42,1.72,.84)
+      if(id==='orrery' && chorus.value) color.setRGB(2.42,1.72,.84)
       color.multiplyScalar(1-smooth(41,63,d))
     }
   }

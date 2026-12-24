@@ -1,7 +1,7 @@
 import { CatmullRomCurve3, Frustum, InstancedMesh, Matrix4, Mesh, Object3D, Sphere, Vector3 } from 'three'
 import { Ocean, rgb } from '../render/ocean.ts'
 import type { XYZ } from '../render/model.ts'
-import { type Species, type Sighting, sites, seabed } from './chart.ts'
+import { type Species, type Sighting, sites, reefFloor, seabed, trench, OBSERVE_RANGE } from './chart.ts'
 import { clamp, random, smooth, TAU } from './math.ts'
 import type { Bathymetry } from './navigation.ts'
 import * as body from './animals.ts'
@@ -56,7 +56,7 @@ export class Wildlife {
   private camera
 
   nearby(id:Species,p:Vector3) {
-    let subject:Sighting|undefined,best=44*44
+    let subject:Sighting|undefined,best=OBSERVE_RANGE**2
     for (const animal of this.sightings) {
       if(animal.id!==id)continue
       const d=p.distanceToSquared(animal.position)
@@ -127,9 +127,13 @@ export class Wildlife {
     for (let i=0;i<54;i++) {
       const x=(rng()-.5)*327,z=(rng()-.5)*296-67
       if(Math.hypot(x,z)<48) continue
-      const y=seabed(x,z)*(.35+rng()*.41)
+      const y=reefFloor(x,z)*(.35+rng()*.41)
       const kind=y<-39?'lantern':i%4===0?'shoal':i%2===0?'tang':'banner'
       schools[kind].push([x,y,z,kind==='shoal'?86:12, .64+rng()*.35])
+    }
+
+    for(const [i,depth] of [155,335,490,690,850,1130,1560,2030,2680,3260].entries()) {
+      schools.lantern.push([trench.x+(i%2?7:-6),-depth,trench.z-9,46-i*4,1.12])
     }
 
     for(const id of Object.keys(schools) as (keyof typeof schools)[]){
@@ -205,9 +209,12 @@ export class Wildlife {
     }
     const bell=body.moonbell()
     const veil=ocean.material('animal',{motion:body.bellMotion,pattern:body.bellPattern,transparent:true,double:true})
-    for(let i=0;i<102;i++){
-      const a=rng()*TAU, r=2+rng()**1.44*30
-      const mid=i<68 ? sites[5].position : i<88?sites[7].position:sites[4].position
+    const drifts=[245,610,980,1370,1810,2330,2910,3550]
+    for(let i=0;i<102+drifts.length*6;i++){
+      const deep=i>=102
+      const a=rng()*TAU, r=2+rng()**1.44*(deep?10:30)
+      const mid=deep?{x:trench.x,y:-drifts[Math.floor((i-102)/6)],z:trench.z-8}:
+        i<68 ? sites[5].position : i<88?sites[7].position:sites[4].position
       const x=mid.x+Math.sin(a)*r,z=mid.z+Math.cos(a)*r
       const size=.28+rng()**2*1.54
       const y=Math.max(seabed(x,z)+size*4.4,mid.y+(rng()-.43)*22)

@@ -1,6 +1,6 @@
 import { Ocean, rgb } from '../render/ocean.ts'
 import { branches, giantKelp, grass, plates, sponges } from './coral.ts'
-import { seabed, sites } from './chart.ts'
+import { seabed, sites, trench, trenchDistance } from './chart.ts'
 import { random, TAU, noise, smooth } from './math.ts'
 import type { Terrain } from './terrain.ts'
 
@@ -54,6 +54,7 @@ export function plantReef(ocean: Ocean, ground: Terrain) {
     const near=i<410
     const x=(rng()-.5)*(near?58:397),z=(rng()-.5)*(near?66:397)-(near?14:69)
     if (Math.abs(x)<3.8 && z>-41 && z<9) continue
+    if(trenchDistance(x,z)<trench.rim+2) continue
     const y=seabed(x,z)
     if(y<-61 && rng()>.17) continue
     if(noise(x*.12,z*.12)<.31 && !near) continue

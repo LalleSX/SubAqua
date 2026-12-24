@@ -75,7 +75,10 @@
         <span id="target"></span>
         <span id="range"></span>
       </div>
-      <div id="prompt" hidden><button data-action="sonar"><kbd class="keys">F</kbd><kbd class="pad">A</kbd><span>Scan site</span></button></div>
+      <div id="prompt" hidden>
+        <button data-action="sonar"><kbd class="keys">F</kbd><kbd class="pad">A</kbd><span>Scan site</span></button>
+        <button data-action="align" hidden><kbd class="keys">G</kbd><kbd class="pad">LB</kbd><span>Observe</span></button>
+      </div>
       <div id="reticle" hidden></div>
       <aside class="telemetry" aria-label="Instruments">
         <div><span class="meter-name"><svg aria-hidden="true"><use href="#i-depth"/></svg>Depth</span><strong id="depth">16.0</strong><span class="unit">m</span></div>
@@ -87,6 +90,7 @@
         <button data-action="help"><kbd>A</kbd><kbd>D</kbd>Steer</button>
         <button data-action="help"><kbd>Q</kbd><kbd>E</kbd>Dive / Rise</button>
         <button data-action="sonar"><kbd>F</kbd>Sonar</button>
+        <button data-action="align"><kbd>G</kbd>Face waypoint</button>
         <button data-action="view"><kbd>C</kbd>View</button>
       </nav>
       <nav class="hotkeys pad" aria-label="Controller">

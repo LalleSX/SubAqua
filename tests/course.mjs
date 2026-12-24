@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { mkdtemp } from 'node:fs/promises'
-import { sites, SITE_RANGE, species } from '../src/world/chart.ts'
+import { sites, songSites, SITE_RANGE, species } from '../src/world/chart.ts'
 import { play } from './browser.mjs'
 
 // A real trip on the normal simulation clock. Only the controls are driven.
@@ -134,11 +134,11 @@ await play(async ({page,snap})=>{
   const final=await state()
   assert.equal(final.target,null)
   assert.ok(final.travel>700 && final.depth>96)
-  assert.equal(final.found.length,sites.length)
+  assert.deepEqual(final.found.sort(),songSites.map(s=>s.id).sort())
   assert.deepEqual(final.animals.sort(),Object.keys(species).sort())
   const photos=await page.evaluate(ids=>ids.filter(id=>
     localStorage.getItem('subaqua.photo.v1.'+id)?.startsWith('data:image/jpeg;base64,')),final.found)
-  assert.equal(photos.length,sites.length)
+  assert.equal(photos.length,songSites.length)
   await page.waitForFunction(()=>window.expedition.sub.watching,undefined,{timeout:3500})
   const heading=await page.evaluate(()=>window.expedition.pilot.heading)
   await page.waitForTimeout(2100)
@@ -152,7 +152,7 @@ await play(async ({page,snap})=>{
   assert.ok(Math.abs(tracked.heading-heading)<.02)
   await page.keyboard.press('j')
   await page.locator('[data-id=song]').click()
-  assert.equal(await page.locator('.melody .heard').count(),sites.length)
+  assert.equal(await page.locator('.melody .heard').count(),songSites.length)
   await shot('log')
   await page.locator('[data-id=observe]').click()
   await page.waitForFunction(()=>window.expedition.sub.watching)

@@ -11,12 +11,22 @@ export const finishes=[
   {id:'coral',name:'Coral',body:0xfb4133,pods:0xff7652,trim:0xb12a22},
   {id:'lagoon',name:'Lagoon',body:0x12d4b8,pods:0x53efdd,trim:0x078178},
   {id:'glacier',name:'Glacier',body:0xe0f3ff,pods:0xbcd8ed,trim:0x2d679a},
-  {id:'aster',name:'Aster',body:0x1b3c9f,pods:0x128cc2,trim:0xffb93c}
+  {id:'aster',name:'Aster',body:0x1b3c9f,pods:0x128cc2,trim:0xffb93c},
+  {id:'liner',name:'Liner',body:0x091427,pods:0xf7a644,trim:0xffbe47}
 ]
 
-// Model-space flecks stay fixed to the enamel. Light travels from the bow
-// to the stern, following the rhythm and gold markings of the Aster whale.
-const starlight=`
+// Model space keeps the gilt stripe level with the hull as the sub banks
+// and the Aster flecks fixed to the enamel as light travels to the stern.
+const livery=`
+  #ifdef LINER
+    float y=localPos.y;
+    float edge=max(.004,.5*fwidth(y));
+    paint=mix(vec3(.81,.062,.032),paint,smoothstep(-.24-edge,-.24+edge,y));
+    paint=mix(paint,vec3(1.,.93,.78),smoothstep(.48-edge,.48+edge,y));
+    float stripe=1.-smoothstep(.03-edge,.03+edge,abs(y-.38));
+    paint=mix(paint,vec3(1.,.69,.2),stripe);
+    glow+=.35*stripe;
+  #else
   if(emission>0.) {
     vec3 q=localPos;
     float flow=.5+.5*cos(time*2.35-q.z*4.8);
@@ -28,6 +38,7 @@ const starlight=`
     paint=mix(paint,vec3(1.,.72,.23),gold);
     glow+=.14*flow+.39*fresnel+1.4*gold;
   }
+  #endif
 `
 
 function stencil(ocean: Ocean, text: string) {
@@ -52,8 +63,8 @@ function buildSub(ocean: Ocean) {
   const led=ocean.material('emitter',{emission:2.08})
   const lamps=ocean.material('emitter',{emission:2.8})
   const cool=ocean.material('emitter',{emission:1.55})
-  const body=ocean.material('machine',{gloss:.39,pattern:starlight})
-  const pods=ocean.material('machine',{gloss:.39,pattern:starlight})
+  const body=ocean.material('machine',{gloss:.39,pattern:livery})
+  const pods=ocean.material('machine',{gloss:.39,pattern:livery})
   const trim=ocean.material('machine',{gloss:.13})
   const gold: Finish=[body,0xffffff], lemon: Finish=[pods,0xffffff], amber: Finish=[trim,0xffffff]
   const white: Finish=[enamel,0xfff0cc], steel: Finish=[metal,0x597789], silver: Finish=[metal,0xadc2c0]
@@ -217,8 +228,14 @@ export class Kestrel {
     ocean.dynamic.add(this.sub.root)
   }
 
-  setPaint(id:unknown,unlocked:boolean) {
-    this.finish=finishes.find(f=>f.id===id&&(unlocked||f.id!=='aster'))??finishes[0]
+  setPaint(id:unknown,aster:boolean,liner=false) {
+    this.finish=finishes.find(f=>f.id===id&&(aster||f.id!=='aster')&&(liner||f.id!=='liner'))??finishes[0]
+    const body=this.sub.body
+    const striped=this.finish.id==='liner'
+    if(!!body.defines.LINER!==striped) {
+      body.defines.LINER=striped
+      body.needsUpdate=true
+    }
     for(const part of ['body','pods','trim'] as const) {
       const {uniforms}=this.sub[part]
       uniforms.base.value.copy(rgb(this.finish[part]))

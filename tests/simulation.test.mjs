@@ -2,13 +2,14 @@ import test from 'node:test'
 import { strict as assert } from 'node:assert'
 import { Euler, Quaternion, Vector3 } from 'three'
 import { Pilot, neutral, Bathymetry } from '../src/world/navigation.ts'
-import { CENTER_Z, RADIUS, START, sites, inChart, chartUV, bearing, seabed,
+import { CENTER_Z, RADIUS, START, sites, songSites, titanic, inChart, chartUV, chartView, bearing, seabed,
   PING_SPEED, SPECIES_RANGE, SITE_RANGE, zone } from '../src/world/chart.ts'
 import { heading } from '../src/world/math.ts'
 import { RECHARGE, Survey } from '../src/survey.ts'
 
 test('survey sites lie inside the dive area and above the rendered seabed',()=>{
-  assert.equal(new Set(sites.map(s=>s.id)).size,8)
+  assert.equal(new Set(sites.map(s=>s.id)).size,9)
+  assert.equal(new Set(songSites.map(s=>s.id)).size,8)
   for(const s of sites) {
     const {x,y,z}=s.position
     assert.ok(inChart(x,z,SITE_RANGE))
@@ -16,6 +17,8 @@ test('survey sites lie inside the dive area and above the rendered seabed',()=>{
     const [u,v]=chartUV(x,z)
     assert.ok(Math.hypot(u-.5,v-.5)<.5)
     assert.equal(zone(x,z,y),s.region)
+  }
+  for(const s of songSites) {
     assert.equal(s.phrase.length,3)
     assert.ok(s.phrase.every(Number.isFinite))
   }
@@ -84,6 +87,17 @@ test('surface, bottom and chart edge constrain motion without swallowing side th
   floor.resolve(p,v)
   assert.equal(p.x,RADIUS)
   assert.deepEqual(v.toArray(),[0,1,7])
+})
+
+test('facing the cargo hatch from the bow keeps the approach level',()=>{
+  const pilot=new Pilot(),floor=new Bathymetry()
+  pilot.position.copy(titanic.position).add(new Vector3(-10,5,6))
+  pilot.aim(.54,-.22)
+  const hatch=titanic.position.clone().add(new Vector3(0,5,-23))
+  pilot.face(hatch)
+  for(let i=0;i<270;i++)pilot.step(neutral(),1/90,floor)
+  for(let i=0;i<360;i++)pilot.step({...neutral(),thrust:1},1/90,floor)
+  assert.ok(Math.abs(pilot.position.y-hatch.y)<.01)
 })
 
 test('rising to peek stops the hull quietly and leaves the helm free to cruise and dive',()=>{
@@ -193,19 +207,19 @@ test('invalid saved contacts do not pollute the log and reset cancels any in-fli
   assert.equal(scan.target,'arch')
 })
 
-test('the eighth site reveals the final call in any order, including after a reload',()=>{
-  for(const order of [sites,sites.slice().reverse(),[...sites.slice(2),...sites.slice(0,2)]]) {
+test('the eighth song site reveals the final call in any order, including after a reload',()=>{
+  for(const order of [songSites,songSites.slice().reverse(),[...songSites.slice(2),...songSites.slice(0,2)]]) {
     const survey=new Survey()
     for(const [i,s] of order.entries()) {
       survey.ping(s.position,[])
       const result=survey.step(3)
       assert.equal(result.site,s.id)
-      assert.equal(result.complete,i===sites.length-1)
+      assert.equal(result.complete,i===songSites.length-1)
     }
     const restored=new Survey()
     restored.restore(survey.save(1000,111))
     assert.equal(restored.trackingCall,true)
-    const p=sites.at(-1).position.clone()
+    const p=songSites.at(-1).position.clone()
     restored.ping(p,[{id:'aster',position:p}])
     const result=restored.step(3)
     assert.equal(result.complete,false)
@@ -213,6 +227,92 @@ test('the eighth site reveals the final call in any order, including after a rel
     assert.equal(restored.trackingCall,false)
     assert.equal(restored.target,null)
   }
+})
+
+test('the Titanic course leads to open water first, then a continuous 3,800 m dive',()=>{
+  const {x,y,z}=titanic.position
+  assert.equal(y,-3800)
+  for(const boost of [false,true]) {
+    const survey=new Survey(),pilot=new Pilot(),floor=new Bathymetry()
+    survey.target=titanic.id
+    const entry=survey.guidance(START,[]).point.position
+    assert.ok(entry.y> -10 && entry.y<0)
+    assert.deepEqual([entry.x,entry.z],[x,z])
+    pilot.position.copy(entry)
+    assert.equal(survey.guidance(pilot.position,[]).point,titanic)
+    const dive={...neutral(),heave:-1,boost}
+    let frames=0
+    while(pilot.position.y>y && frames<800*90) {
+      const before=pilot.position.y
+      pilot.step(dive,1/90,floor)
+      assert.ok(before>pilot.position.y && before-pilot.position.y<.112)
+      frames++
+    }
+    assert.ok(Math.abs(frames/90-(boost?380:760))<2)
+    assert.ok(pilot.deepest>=3800)
+    for(let i=0;i<4*90;i++)pilot.step(dive,1/90,floor)
+    assert.ok(pilot.position.y>=seabed(x,z)+1.3)
+    assert.ok(pilot.position.distanceTo(titanic.position)<=SITE_RANGE)
+    assert.equal(pilot.velocity.y,0)
+    survey.ping(pilot.position,[])
+    assert.equal(survey.step(1).site,'titanic')
+  }
+})
+
+test('swimming into either trench wall preserves depth and keeps the camera inside',()=>{
+  for(const depth of [200,1500,3800]) for(const sign of [-1,1]) {
+    const floor=new Bathymetry(),pilot=new Pilot()
+    pilot.position.copy(titanic.position).setY(-depth)
+    pilot.heading=sign*Math.PI/2
+    for(let n=0;n<360;n++)pilot.step({...neutral(),thrust:1,boost:true},1/90,floor)
+    const p=pilot.position
+    assert.equal(p.y,-depth)
+    assert.ok(pilot.speed<.01 && !floor.blocked(p,1))
+    assert.ok(floor.cameraReach(p,p.clone().add(new Vector3(10*sign,0,0)))<.15)
+  }
+})
+
+test('the stern is navigable and mapped beyond the edge of the reef',()=>{
+  const floor=new Bathymetry(),pilot=new Pilot()
+  pilot.position.copy(titanic.position).setY(-3809)
+  const input={...neutral(),thrust:1,boost:true}
+  for(let i=0;i<14*90;i++) pilot.step(input,1/90,floor)
+  const {x,y,z}=pilot.position
+  assert.ok(z<titanic.position.z-200 && inChart(x,z,2))
+  assert.equal(y,-3809)
+  assert.equal(pilot.atEdge,false)
+  const view=chartView(pilot.position)
+  for(const p of [pilot.position,...sites.map(s=>s.position)]) {
+    const [u,v]=chartUV(p.x,p.z,view)
+    assert.ok(Math.hypot(u-.5,v-.5)<.5)
+  }
+  for(let i=0;i<180;i++) pilot.step(input,1/90,floor)
+  assert.equal(pilot.position.y,y)
+  assert.ok(pilot.speed<.01 && !floor.blocked(pilot.position,1))
+})
+
+test('the optional Titanic survey neither advances nor resets the eight-site unlock',()=>{
+  const survey=new Survey()
+  survey.restore({found:songSites.slice(1).map(s=>s.id),target:'titanic',animals:[]})
+  const above=titanic.position.clone().setY(-1600)
+  survey.ping(above,[])
+  assert.equal(survey.step(3).site,null)
+  survey.ping(titanic.position,[])
+  assert.deepEqual(survey.step(3),{site:'titanic',animals:[],complete:false})
+  assert.equal(survey.complete,false)
+  survey.ping(songSites[0].position,[])
+  assert.ok(survey.step(3).complete)
+  const restored=new Survey()
+  restored.restore(survey.save(4000,3800))
+  assert.equal(restored.found.size,9)
+  assert.equal(restored.trackingCall,true)
+
+  restored.restore({found:songSites.map(s=>s.id),animals:['aster'],target:'titanic'})
+  assert.equal(restored.next,titanic)
+  assert.ok(restored.animals.has('aster'))
+  restored.ping(titanic.position,[])
+  assert.equal(restored.step(3).complete,false)
+  assert.ok(restored.complete && restored.animals.has('aster'))
 })
 
 test('tracking follows the closest moving pod and restores the site course after identification',()=>{
@@ -229,4 +329,21 @@ test('tracking follows the closest moving pod and restores the site course after
   signal.step(RECHARGE)
   assert.equal(signal.tracking,null)
   assert.equal(signal.target,'arch')
+})
+
+test('recorded wildlife can be located for observation without scanning the same animal again',()=>{
+  const survey=new Survey()
+  survey.restore({animals:['whale'],found:[],target:'forest',tracking:'whale'})
+  const whale={id:'whale',position:START.clone().add(new Vector3(45,0,0))}
+  assert.equal(survey.guidance(START,[whale]).point,whale)
+  assert.ok(!survey.guidance(START,[whale]).watch)
+  whale.position.x=42
+  assert.equal(survey.guidance(START,[whale]).watch,'whale')
+  whale.position.x=12
+  assert.equal(survey.guidance(START,[whale]).heard,false)
+  survey.ping(START,[whale])
+  assert.deepEqual(survey.step(RECHARGE).animals,[])
+  assert.equal(survey.tracking,'whale')
+  assert.equal(survey.guidance(sites[0].position,[whale]).point,sites[0])
+  assert.equal(survey.target,'forest')
 })

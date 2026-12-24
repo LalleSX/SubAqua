@@ -69,6 +69,9 @@ vec3 waterColor(vec3 ray) {
   vec3 deep = mix(vec3(.008,.025,.089),vec3(.043,.16,.34),up);
   vec3 abyss = mix(vec3(.014,.010,.052), vec3(.048,.076,.197),up);
   vec3 water = mix(mix(blue, deep, smoothstep(13.,63.,depth)), abyss, smoothstep(62.,104.,depth));
+  vec3 midnight = mix(vec3(.006,.013,.028),vec3(.024,.068,.106),up);
+  water = mix(water,midnight,smoothstep(135.,1000.,depth));
+  water *= 1.-.52*smoothstep(1000.,3700.,depth);
   vec3 moon = mix(vec3(.022,.021,.104), vec3(.034,.145,.38), pow(up,1.42));
   moon += vec3(.09,.26,.4)*glare*glare;
   water = mix(water,moon,night*(1.-smoothstep(41.,89.,depth)));

@@ -82,7 +82,7 @@ export class Plankton {
     const eye=ocean.camera.position
     const engine=sub.sub.root
     const {night,radius,pulse}=ocean.uniforms
-    const glow=night.value
+    const glow=Math.max(night.value,.72*smooth(135,500,-eye.y))
     this.count=0
     this.material.uniforms.height.value = ocean.renderer.domElement.height*.94
     const wrap=(v:number)=>v-Math.floor(v/56+.5)*56

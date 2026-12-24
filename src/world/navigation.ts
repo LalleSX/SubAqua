@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
-import { CENTER_Z, RADIUS, START, bearing, seabed } from './chart.ts'
-import { clamp, damp, wrapAngle } from './math.ts'
+import { CENTER_Z, RADIUS, START, bearing, inChart, seabed, trench, trenchDistance } from './chart.ts'
+import { clamp, damp, mix, wrapAngle } from './math.ts'
 
 type Box = { center: Vector3, half: Vector3, rotation: Quaternion, inverse: Quaternion }
 type Obstacle = { x: number, y: number, z: number, rx: number, ry: number, rz: number, box?: Box }
@@ -11,6 +11,12 @@ const cameraProbe = new Vector3()
 const local = new Vector3()
 const nearest = new Vector3()
 const surfaceLimit = -1.65
+
+// Solve the steep part of the height field for its radius. Treating it as
+// ordinary seabed would lift the sub hundreds of metres in a single frame.
+function wallRadius(y:number) {
+  return mix(trench.rim,trench.base,clamp((-y-trench.lip)/(trench.depth-trench.lip)))
+}
 
 // Closest point on an oriented hull, wall or plinth. Leave the outward normal
 // in world space so a glancing contact preserves the boat's tangential speed.
@@ -62,6 +68,7 @@ export class Bathymetry {
 
   blocked(p: Vector3, r: number) {
     if (p.y > -.4 || p.y < seabed(p.x, p.z) + r) return true
+    if (p.y < -trench.lip && trenchDistance(p.x,p.z)+r>wallRadius(p.y)) return true
     const entries = this.at(p)
     if (!entries) return false
     return entries.some(o => o.box ? boxDistance(p,o.box)<r :
@@ -106,11 +113,19 @@ export class Bathymetry {
 
   resolve(p: Vector3, velocity: Vector3) {
     this.slide(p,1.35,1,velocity)
-    const distance = Math.hypot(p.x, p.z - CENTER_Z)
-    if (distance > RADIUS) {
-      normal.set(p.x, 0, p.z - CENTER_Z).normalize()
-      p.addScaledVector(normal, RADIUS - distance)
-      velocity.addScaledVector(normal, -Math.max(0, velocity.dot(normal)))
+    // The aft section extends north of the circular reef. Follow its walls
+    // at depth, and use the nearer of the two boundaries at the surface.
+    const reefGap=RADIUS-Math.hypot(p.x,p.z-CENTER_Z)
+    const r=trenchDistance(p.x,p.z)
+    const inShaft=p.y < -trench.lip && r<=trench.rim
+    const trenchGap=(inShaft?wallRadius(p.y)-1.35:trench.rim)-r
+    const gap=inShaft?trenchGap:Math.max(trenchGap,reefGap)
+    if(gap<0) {
+      if(gap===trenchGap) normal.set(p.x-trench.x,0,p.z-clamp(p.z,trench.z-trench.length,trench.z))
+      else normal.set(p.x,0,p.z-CENTER_Z)
+      normal.normalize()
+      p.addScaledVector(normal,gap)
+      velocity.addScaledVector(normal,-Math.max(0,velocity.dot(normal)))
     }
     const bottom = seabed(p.x, p.z) + 1.32
     if (p.y < bottom) { p.y = bottom; velocity.y = Math.max(velocity.y, 0) }
@@ -138,7 +153,7 @@ export class Pilot {
   private alignment?: Vector3
   private alignTime=0
   get speed() { return this.velocity.length() }
-  get atEdge() { return Math.hypot(this.position.x, this.position.z - CENTER_Z) > RADIUS - 6 }
+  get atEdge() { return this.position.y>=-trench.lip && !inChart(this.position.x,this.position.z,6) }
 
   aim(dx: number, dy: number) {
     this.alignment=undefined
@@ -156,11 +171,16 @@ export class Pilot {
     const gap=Math.hypot(point.x-this.position.x,point.z-this.position.z)
     const yaw=gap<.5?0:wrapAngle(bearing(this.position,point)-this.heading)
     const tilt=clamp(Math.atan2(point.y-this.position.y,gap),-1.16,1.16)-this.pitch
+    // Even a small residual pitch drifts off depth on a long, level approach.
+    if(Math.max(Math.abs(yaw),Math.abs(tilt))<.006) {
+      this.aim(yaw,tilt)
+      return
+    }
     const k=1-Math.exp(-7.3*dt)
     this.heading=wrapAngle(this.heading+clamp(yaw*k,-1.98*dt,1.98*dt))
     this.pitch+=clamp(tilt*k,-1.26*dt,1.26*dt)
     this.alignTime+=dt
-    if(Math.max(Math.abs(yaw),Math.abs(tilt))<.006 || this.alignTime>=2.6)this.face()
+    if(this.alignTime>=2.6)this.face()
   }
   home() {
     this.face()

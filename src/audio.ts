@@ -1,10 +1,14 @@
-import { clamp } from './world/math.ts'
-import { sites, type Site } from './world/chart.ts'
+import { clamp, smooth } from './world/math.ts'
+import { songSites } from './world/chart.ts'
+import pressureSound from './sounds/pressure.ogg?no-inline'
+import hullSound from './sounds/hull.ogg?no-inline'
 
 export const PHRASE_TIME=1.18
 const hz=(semitone:number)=>220*2**(semitone/12)
 
-// A small synthesized soundscape, with no network requests or recorded loops.
+// The three isolated hull sounds share one file, in order of intensity.
+const flexes=[[0,2],[2,4.5],[6.5,4]]
+
 export class Hydrophone {
   enabled=true
   private context?:AudioContext
@@ -20,6 +24,10 @@ export class Hydrophone {
   private phrase=0
   private nextCall=0
   private playback?:GainNode
+  private pressure?:GainNode
+  private hull?:AudioBuffer
+  private nextFlex=0
+  private lastFlex=-1
 
   start() {
     if(!this.enabled || typeof AudioContext==='undefined') return
@@ -63,7 +71,53 @@ export class Hydrophone {
     shaft.gain.value=.021
     this.rotor.connect(shaft).connect(mix)
     this.rotor.start()
+    void this.loadPressure(audio,mix)
     this.setLevel()
+  }
+
+  private async loadPressure(ctx:AudioContext,mix:GainNode) {
+    const decode=async (url:string)=>ctx.decodeAudioData(await (await fetch(url)).arrayBuffer())
+    try {
+      const [water,hull]=await Promise.all([decode(pressureSound),decode(hullSound)])
+      this.hull=hull
+      const bus=this.pressure=ctx.createGain()
+      bus.gain.value=0
+      bus.connect(mix)
+      const loop=ctx.createBufferSource()
+      loop.buffer=water
+      // Matching half-second handles keep the codec's edges out of the loop.
+      loop.loop=true
+      loop.loopStart=.5
+      loop.loopEnd=11.5
+      loop.connect(bus)
+      loop.start()
+    } catch(error) {
+      console.warn('Could not decode pressure sounds',error)
+    }
+  }
+
+  private strain(ctx:AudioContext,depth:number,descent:number) {
+    if(!this.pressure || !this.hull) return
+    const t=ctx.currentTime
+    const load=clamp(depth/3800)
+    const stress=clamp(descent/8)
+    const level=smooth(100,480,depth)*(.24+.63*load+.18*stress)
+    this.pressure.gain.setTargetAtTime(level,t,.35)
+    if(depth<180 || t<this.nextFlex) return
+    const choices=depth<700?1:depth<1700?2:3
+    const index=(this.lastFlex+1+Math.floor(Math.random()*(choices-1)))%choices
+    this.lastFlex=index
+    const [offset,length]=flexes[index]
+    const creak=ctx.createBufferSource()
+    creak.buffer=this.hull
+    creak.playbackRate.value=1.07-.24*load+Math.random()*.16
+    const pan=ctx.createStereoPanner()
+    pan.pan.value=Math.random()*1.28-.64
+    const gain=ctx.createGain()
+    gain.gain.value=.72+Math.random()*.48
+    creak.connect(pan).connect(gain).connect(this.pressure)
+    creak.start(t,offset,length)
+    this.nextFlex=t+6+(1-.6*stress)*(25-15*load+Math.random()*12)
   }
 
   private setLevel() {
@@ -107,7 +161,7 @@ export class Hydrophone {
     this.tone(88,32,.16*force,.57)
     this.tone(225,136,.054*force,.21,.03)
   }
-  private phraseAt(site:Site,delay:number,output?:AudioNode) {
+  private phraseAt(site:typeof songSites[number],delay:number,output?:AudioNode) {
     // Bell-like transients above a sustained root. Every discovery contributes
     // three notes to the same eight-bar melody in A.
     const fundamental=hz(site.phrase[0])*.5
@@ -121,11 +175,12 @@ export class Hydrophone {
   }
   found(id:string|null,final:boolean,answer:boolean) {
     if(final) {
-      sites.forEach((site,i)=>this.phraseAt(site,i*PHRASE_TIME))
+      songSites.forEach((site,i)=>this.phraseAt(site,i*PHRASE_TIME))
       this.tone(88,131,.152,9.2,0,1.3)
       this.tone(426,176,.121,4.91,7.63,1.12)
     } else if(id) {
-      this.phraseAt(sites.find(s=>s.id===id)!,0)
+      const site=songSites.find(s=>s.id===id)
+      if(site)this.phraseAt(site,0)
     } else if(answer) {
       this.tone(178,369,.18,4,0,.54)
       this.tone(356,738,.068,3.87,0,.61)
@@ -152,17 +207,18 @@ export class Hydrophone {
     bus.gain.value=.38
     bus.connect(ctx.destination)
     let delay=0
-    for(const site of sites) if(found.has(site.id)) {
+    for(const site of songSites) if(found.has(site.id)) {
       this.phraseAt(site,delay,bus)
       delay+=PHRASE_TIME
     }
     return true
   }
-  update(speed:number,depth:number,nearWhale:boolean,night:number,call?:{pan:number,distance:number}) {
+  update(speed:number,depth:number,descent:number,nearWhale:boolean,night:number,call?:{pan:number,distance:number}) {
     const ctx=this.context
     if(!ctx||this.paused||!this.enabled) return
     const t=ctx.currentTime
     const v=clamp(speed/13)
+    this.strain(ctx,depth,descent)
     this.rotor!.frequency.setTargetAtTime(44+v*49,t,.16)
     this.shaft!.gain.setTargetAtTime(.018+.067*v,t,.15)
     this.flow!.gain.setTargetAtTime(.31+.21*v,t,.18)

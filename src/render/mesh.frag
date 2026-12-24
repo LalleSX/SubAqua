@@ -55,8 +55,11 @@ void main(){
   float alpha = 1.;
   #ifdef SAND
     vec2 g = p.xz;
+    // Sample the rock face in elevation on steep trench walls.
+    bool cliff = abs(n.y)<.2;
+    if(cliff) g = vec2(p.z-.96*p.x,p.y+.094*p.x);
     float patchiness = noise(g*.046 + noise(g*.38)*.033);
-    float coarse = noise(.84*g);
+    float coarse = cliff ? rockField(p) : noise(.84*g);
     float grain = noise(6.7*g);
     float grit = noise(17.*g + .21);
     float ripples = sin(15.*g.y + g.x*2.7 + 7.8*noise(g*.18) + noise(g*.78)*1.6);
@@ -64,7 +67,7 @@ void main(){
     float shoal = smoothstep(.47,.67,patchiness + .08*coarse - .1*(1.-n.y));
     paint *= mix(vec3(1.,.945,.84),vec3(.39,.58,.54),shoal);
     paint *= (.69 + .29*coarse + .22*grain + .13*grit + .065 * ripples);
-    n = perturb(p,n,.014*crests + .021*coarse + .004*grain,1.);
+    n = perturb(p,n,cliff ? .54*coarse+.036*grain : .014*crests + .021*coarse + .004*grain,1.);
     sheen = .06;
   #endif
   #if defined(STONE) || defined(RUIN)

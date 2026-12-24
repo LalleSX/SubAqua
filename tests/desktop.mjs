@@ -31,6 +31,20 @@ try {
   // Playing grabs the pointer even in a window; menus hand it back.
   await page.mouse.click(640,380)
   await wait(()=>document.pointerLockElement?.id==='ocean')
+  // Click immediately on returning from the chart, while the platform may
+  // still be processing the new lock request.
+  for(let i=0;i<8;i++) {
+    await page.keyboard.press('m')
+    await wait(()=>!document.pointerLockElement&&document.querySelector('dialog').open)
+    await page.keyboard.press('m')
+    await page.mouse.click(640,380)
+    await wait(()=>document.pointerLockElement?.id==='ocean'&&!document.querySelector('dialog').open)
+  }
+  await page.keyboard.press('m')
+  await page.getByRole('button',{name:'RMS Titanic'}).click()
+  await page.getByRole('button',{name:'Teleport to wreck'}).click()
+  await wait(()=>document.pointerLockElement?.id==='ocean')
+  await page.getByText('Scan RMS Titanic').waitFor()
   await page.keyboard.press('Escape')
   await wait(()=>!document.pointerLockElement&&document.querySelector('dialog').open)
   assert.ok(await page.locator('[data-id=quit]').isVisible(),'the pause menu can quit')

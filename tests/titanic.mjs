@@ -1,0 +1,197 @@
+import { strict as assert } from 'node:assert'
+import { mkdtemp } from 'node:fs/promises'
+import { play } from './browser.mjs'
+
+await play(async ({page,snap})=>{
+  const dir=(await mkdtemp('test-results/titanic-')).split('/').at(-1)
+  const press=key=>page.keyboard.press(key)
+  const click=id=>page.locator('[data-id='+id+']').click()
+  const pressure=()=>page.evaluate(async()=>{
+    const {sound}=window.expedition
+    const meter=sound.context.createAnalyser()
+    sound.pressure.connect(meter)
+    await new Promise(resolve=>setTimeout(resolve,300))
+    const samples=new Float32Array(meter.fftSize)
+    meter.getFloatTimeDomainData(samples)
+    sound.pressure.disconnect(meter)
+    return Math.max(...samples.map(Math.abs))
+  })
+  await press('m')
+  assert.ok(await page.locator('[data-id=teleport]').isHidden())
+  await page.getByRole('button',{name:'RMS Titanic'}).click()
+  assert.ok(await page.getByRole('button',{name:'Teleport to wreck'}).isVisible())
+  await snap(dir+'/chart')
+  await click('track')
+  await press('g')
+  await page.waitForFunction(()=>window.expedition.pilot.heading<-.52)
+  await page.waitForFunction(()=>!!window.expedition.sound.pressure)
+  assert.equal(await pressure(),0)
+
+  // Run every physics step, including collisions, without waiting for a
+  // rendered frame between steps during the twelve-minute descent.
+  const sail=(key,seconds)=>page.evaluate(({key,seconds})=>{
+    const {pilot,terrain,controls}=window.expedition
+    const run=duration=>{
+      const input=controls.read()
+      for(let i=0;i<duration*90;i++)pilot.step(input,1/90,terrain.floor)
+    }
+    run(2)
+    window.dispatchEvent(new KeyboardEvent('keydown',{code:key}))
+    run(seconds)
+    window.dispatchEvent(new KeyboardEvent('keyup',{code:key}))
+    run(2)
+    return pilot.position.toArray()
+  },{key,seconds})
+  await sail('KeyW',23.8)
+  await page.waitForSelector('#waypoint.descent')
+  await press('r')
+  const midway=await sail('KeyQ',300)
+  assert.ok(midway[1]< -1490 && midway[1]> -1510)
+  await page.waitForFunction(()=>document.querySelector('#region').textContent==='Midnight Zone')
+  assert.ok(await pressure()>.001,'the hull and pressure layer is audible in deep water')
+  await snap(dir+'/midwater')
+  await press('Escape')
+  await page.reload()
+  await page.waitForSelector('#ocean[data-ready=true]')
+  await page.waitForSelector('#waypoint.descent')
+  const restored=await page.evaluate(()=>window.expedition.pilot.position.toArray())
+  assert.ok(Math.hypot(...restored.map((v,i)=>v-midway[i]))<.01)
+  const arrival=await sail('KeyQ',460)
+  assert.ok(Math.abs(arrival[1]+3800)<5)
+  await page.getByText('Scan RMS Titanic').waitFor()
+  await snap(dir+'/bow')
+  await press('f')
+  await page.getByText('RMS Titanic surveyed').waitFor()
+  await page.waitForFunction(()=>window.expedition.survey.target==='titanic')
+  await press('m')
+  await page.getByRole('button',{name:'RMS Titanic'}).click()
+  await page.locator('#proof img').evaluate(img=>img.decode())
+  await press('m')
+  await press('Escape')
+  await click('home')
+  await page.reload()
+  await page.waitForSelector('#ocean[data-ready=true]')
+  const log=await page.evaluate(()=>{
+    const {pilot,survey}=window.expedition
+    return {depth:pilot.deepest,found:[...survey.found],atReef:pilot.position.z===0}
+  })
+  assert.ok(log.atReef && log.depth>3795 && log.depth<3815)
+  assert.deepEqual(log.found,['titanic'])
+  await press('j')
+  assert.equal(await page.locator('[data-id=song]').isDisabled(),true)
+  await press('m')
+  await page.getByRole('button',{name:'RMS Titanic'}).click()
+  const distance=await page.evaluate(()=>window.expedition.pilot.travel)
+  await click('teleport')
+  await page.waitForFunction(()=>window.expedition.pilot.position.y< -3790 && !document.querySelector('dialog').open)
+  const start=await page.evaluate(()=>{
+    const {pilot,terrain}=window.expedition
+    return {travel:pilot.travel,speed:pilot.speed,blocked:terrain.floor.blocked(pilot.position,1.35)}
+  })
+  assert.deepEqual(start,{travel:distance,speed:0,blocked:false})
+  await snap(dir+'/teleport')
+  await page.getByText('Cargo hatch',{exact:true}).waitFor()
+  const hatch=await page.locator('#target').boundingBox()
+  const notice=await page.locator('#toast').boundingBox()
+  assert.ok(hatch.y>=notice.y+notice.height,'arrival notice leaves the cargo hatch label clear')
+  await press('Escape')
+  assert.ok(await page.locator('[data-id=paint-liner]').isDisabled())
+  await click('resume')
+
+  const record=async id=>{
+    await page.waitForFunction(()=>window.expedition.survey.charge===1)
+    await page.waitForSelector('#prompt:not([hidden])')
+    await press('f')
+    await page.waitForFunction(id=>window.expedition.survey.rooms.has(id),id)
+    assert.ok(await page.evaluate(id=>localStorage.getItem('subaqua.photo.v1.'+id)?.startsWith('data:image/jpeg;base64,'),id))
+  }
+
+  // Fly over the forecastle, dive through the cargo hatch and travel down
+  // the centerline, crossing the open gap into the stern.
+  const face=yaw=>page.evaluate(yaw=>{
+    const {pilot}=window.expedition
+    pilot.aim(yaw-pilot.heading,-pilot.pitch)
+  },yaw)
+  await press('g')
+  await page.waitForFunction(()=>Math.abs(window.expedition.pilot.heading-Math.atan2(10,29))<.006)
+  await sail('KeyW',4.18)
+  await page.waitForFunction(()=>document.querySelector('#range').textContent.includes('Dive'))
+  await face(0)
+  const hold=await sail('KeyQ',2.89)
+  assert.ok(Math.abs(hold[1]+3809)<.2,'open cargo hatch')
+  await record('hold')
+  await press('c')
+  for(const [d,room,id] of [[73,'Grand Staircase','stairs'],[94,'Saloon','saloon'],[110,'Boiler room','boilers'],[130,'Debris field'],[163,'Engine room','engines']]) {
+    const z=await page.evaluate(()=>window.expedition.pilot.position.z)
+    const p=await sail('KeyW',(z+151+d)/7.5+.09)
+    assert.ok(Math.abs(p[2]+151+d)<.2 && Math.abs(p[1]+3809)<.2,room+' '+p)
+    await page.waitForFunction(room=>document.querySelector('#region').textContent.includes(room),room)
+    if(id)await record(id)
+    if(id==='stairs') {
+      await page.waitForTimeout(410)
+      await snap(dir+'/staircase')
+      await sail('KeyI',.56)
+      await page.waitForFunction(()=>window.expedition.sea.camera.rotation.x>.5)
+      await press('j')
+      await click('wreck')
+      await page.locator('#proof img').evaluate(img=>img.decode())
+      const original=await page.locator('#proof img').getAttribute('src')
+      await click('picture')
+      await click('retake')
+      const replacement=await page.locator('#print img').getAttribute('src')
+      assert.ok(replacement && replacement!==original)
+      await click('chart')
+      assert.equal(await page.locator('#proof img').getAttribute('src'),replacement)
+      await snap(dir+'/partial')
+      await click('room-2')
+      assert.match(await page.locator('#room-detail').innerText(),/Pass under the clock/)
+      await click('resume')
+      await press('r')
+    }
+  }
+  await page.getByText('Wreck survey complete').waitFor()
+  await press('m')
+  await snap(dir+'/wreck-chart')
+  await click('wreck')
+  await page.getByText(/Liner hull unlocked/).last().waitFor()
+  await click('room-1')
+  await page.locator('#proof img').evaluate(img=>img.decode())
+  await page.waitForTimeout(220)
+  await snap(dir+'/complete')
+  await click('picture')
+  await page.locator('#print img').evaluate(img=>img.decode())
+  await click('chart')
+  assert.match(await page.locator('#room-detail').innerText(),/Grand Staircase/)
+  for(const [width,height] of [[320,568],[568,320],[390,844],[1280,800]]) {
+    await page.setViewportSize({width,height})
+    assert.ok(await page.locator('#panel').evaluate(p=>p.scrollWidth<=p.clientWidth+1))
+    await snap(dir+'/profile-'+width)
+  }
+  await click('resume')
+  await press('Escape')
+  assert.ok(await page.locator('[data-id=paint-aster]').isDisabled())
+  await click('paint-liner')
+  await click('resume')
+  await page.reload()
+  await page.waitForSelector('#ocean[data-ready=true]')
+  assert.deepEqual(await page.evaluate(()=>{
+    const {sub,survey}=window.expedition
+    return [sub.finish.id,survey.rooms.size,survey.found.size,survey.target]
+  }),['liner',5,1,null])
+  await face(Math.PI/2)
+  const exit=await sail('KeyW',3)
+  assert.ok(exit[0]> -69 && Math.abs(exit[2]+314)<.2 && Math.abs(exit[1]+3809)<.2,'stern side exit after reload')
+  await press('Escape')
+  await click('home')
+  await page.waitForFunction(()=>window.expedition.pilot.position.z===0)
+  await page.waitForTimeout(520)
+  await snap(dir+'/liner')
+  await press('Escape')
+  await click('confirm')
+  await click('reset')
+  await page.reload()
+  await page.waitForSelector('#ocean[data-ready=true]')
+  assert.deepEqual(await page.evaluate(()=>[window.expedition.sub.finish.id,window.expedition.survey.rooms.size,
+    Object.keys(localStorage).filter(k=>k.startsWith('subaqua.photo.'))]),['sunbeam',0,[]])
+  console.log('Titanic descent, pressure, scan, teleport, five rooms, photos, stern save and hull unlock passed in '+dir)
+},{width:1280,height:800})
