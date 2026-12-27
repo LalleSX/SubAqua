@@ -1,7 +1,11 @@
-import type { Species } from '../world/chart.ts'
+import type { Subject } from '../world/portraits.ts'
 
 /** Ink silhouettes for the marine-life index. */
-const silhouettes: Record<Species,string> = {
+const silhouettes: Record<Subject,string> = {
+  veil:'<path d="M56 35Q33 40 8 12q5 38 40 46l10 7 3 21 3-21 10-7Q108 51 115 12 86 41 66 35l-5-5Z"/>',
+  comb:'<path fill-rule="evenodd" d="M37 39C37 2 83 2 83 39S37 76 37 39M59 13Q39 40 59 64Q47 39 59 13M62 13Q76 40 62 64Q82 39 62 13"/><path fill="none" stroke="currentColor" stroke-width="2" d="M48 54C50 66 29 62 32 78S11 87 14 80M69 56C60 76 81 63 81 79Q81 90 98 83"/>',
+  squid:'<path d="M13 46 7 28Q33 18 42 32Q77 34 74 47T41 60Q21 74 7 63ZM65 41Q80 25 86 43T66 54Z"/><path fill="none" stroke="currentColor" stroke-width="4" d="M80 44Q93 40 96 33T110 26M78 45Q96 51 109 40M79 47Q102 51 101 62T115 67M77 50Q82 68 90 70"/>',
+  angler:'<path fill-rule="evenodd" d="M16 43 4 25 7 69 21 55Q48 90 95 63L71 53 89 41Q62 14 46 26L26 19 29 31ZM63 39a4 4 0 1 0 8 0 4 4 0 1 0-8 0"/><path stroke="currentColor" stroke-width="3" fill="none" d="M62 28Q89-12 103 29"/><circle cx="103" cy="31" r="6"/>',
   aster: '<path d="M4 54Q19 27 44 31q31 4 48 9l8-6q1-12 17-17l-10 18 2 15-16-5-31 13q-4 9-33 20l14-17Q14 65 4 54Z"/><path d="m52 14 2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM74 16l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/>',
   manta: '<path d="M56 39Q34 34 8 20q10 31 44 37l9 23 9-23q35-8 43-37-22 12-47 19c4-5 5-11 0-15l-3 7h-5l-3-7q-6 7 1 15Z"/><path d="M60 46v42" fill="none" stroke="currentColor" stroke-width="2"/>',
   whale: '<path d="M9 49Q8 31 44 31q31 0 52 12l9-10q-2-10 11-16-2 14-7 18 2 4 2 12l-14 3-34 7q-6 11-24 13l5-12Q12 63 9 49Z"/>',
@@ -12,6 +16,6 @@ const silhouettes: Record<Species,string> = {
   tang: '<path d="M15 49q16-26 39-25l26 7-3 6 11 9 20-13q-9 15 0 31L87 52 68 69Q35 76 15 49Z"/>',
   lantern: '<path d="M9 45q28-20 54-12l10-6 5 9 15 8 16-9-4 12 4 13-17-10-26 7-11 10-1-8Q18 63 9 45Z"/>'
 }
-export function illustration(id:Species) {
+export function illustration(id:Subject) {
   return '<svg class="specimen" viewBox="0 0 120 94" aria-hidden="true">'+silhouettes[id]+'</svg>'
 }

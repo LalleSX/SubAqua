@@ -60,6 +60,13 @@ float softShadow(vec3 pos, vec3 n) {
   return lit/9.;
   #endif
 }
+// The same plankton tint carries from the distant water into nearby layers.
+// Let it die away before the pools of light around the wreck.
+vec3 planktonTint(float depth) {
+  vec3 tint = mix(vec3(.045,.76,.92),vec3(.16,.47,1.),smoothstep(410.,1250.,depth));
+  tint = mix(tint,vec3(.34,.24,.68),smoothstep(1820.,3160.,depth));
+  return tint * smoothstep(150.,300.,depth) * (1.-smoothstep(3575.,3700.,depth));
+}
 vec3 waterColor(vec3 ray) {
   float depth = -cameraPosition.y;
   float up = smoothstep(-.72,.62,ray.y);
@@ -72,6 +79,7 @@ vec3 waterColor(vec3 ray) {
   vec3 midnight = mix(vec3(.006,.013,.028),vec3(.024,.068,.106),up);
   water = mix(water,midnight,smoothstep(135.,1000.,depth));
   water *= 1.-.52*smoothstep(1000.,3700.,depth);
+  water += planktonTint(depth)*(.008+.11*up);
   vec3 moon = mix(vec3(.022,.021,.104), vec3(.034,.145,.38), pow(up,1.42));
   moon += vec3(.09,.26,.4)*glare*glare;
   water = mix(water,moon,night*(1.-smoothstep(41.,89.,depth)));

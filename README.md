@@ -21,11 +21,61 @@ Keep holding **Rise** (**E**, right trigger or the up button on touchscreens) at
 
 The chase camera moves closer in tight spaces. If rock or the surface blocks its view, it temporarily switches to the cockpit and returns when there is room. Press **C** to stay in the cockpit by choice.
 
+## Living Reef
+
+Press **Y** or choose **Tide table** on the dive chart or pause menu. The gold line shows the current phase. Select another phase to preview its currents and feeding grounds. **Wait** advances straight to the middle of that phase. **Wait & track** also sets a course. Closing the preview leaves the tide alone.
+
+The cycle takes four minutes of dive time. Each phase lasts one minute. **Flood** carries water south through the starting channel, **ebb** pulls north, and **low slack** and **high slack** are calm. The local current bends around the reef. Look below the region name for its compass direction and speed, or follow the aqua chevrons on the sonar. The current fades with depth and leaves the Titanic cable and wreck in calm water.
+
+Kestrel counters most sideways drift under power and holds position when you release thrust. Switch on **Free drift** in the tide table to ride the current with the engines idle. Use **G** to correct your bearing during a long crossing. Opening the wildlife camera or observing an animal restores station keeping until you return to the helm.
+
+| Feeding ground | What changes |
+| --- | --- |
+| Silver sprat | The school tightens under Coral Arch on a running tide and rises into the shallows at high slack. |
+| Jade turtles | Four grazers follow the edges of Lantern Grove, alternating between long strokes and feeding dives. |
+| Moonbells | The drifting colony spreads across the shelf at slack and narrows in the current. Try a night dive and watch the plankton light up on a ping. |
+
+Track a feeding ground to follow its moving gold marker. On long journeys, rise to **2 m** to cross the reef, then face the marker again for the dive. Ping with **F** within **18 m** to record an observation and resume your previous course. A regular site scan can record a feeding ground too. Log all three groups on all four tides to unlock the **Neap** hull in the pause menu. Research assignments remain available at every tide.
+
+## Photograph wildlife
+
+Press **T**, click the camera or press the right stick to open the viewfinder. Aim by hand or press **G** to frame a nearby animal. Press it again to cycle through nearby species or return to free aim if only one is in sight. Center the subject, adjust your distance and let Kestrel settle. The stars show the current shot's rating. **F** takes the portrait. Press **T** again to return to the helm.
+
+Open the **Album** in the field log or press **J** while using the camera. Each entry keeps your strongest shot, its depth and a field note. An equal score replaces the image. Select any silhouette to locate the animal. Three different three-star portraits unlock the **Prism** hull in Pause. Camera records are independent of sonar identifications.
+
+### Reef research
+
+Open the **Field log** with **J** or D-pad right, then choose **Research**. It is also available on the chart and in the album. Start any study and follow the gold marker. On long crossings, rise to **2 m** to clear the ridge. Use **G** or **LB** to face the crossing, then again to aim down when the marker switches to the animal. You still control the engines.
+
+| Study | What to look for |
+| --- | --- |
+| Silver wheel | From the starting channel, ping the silver sprat in front of Coral Arch. Keep them framed for four seconds as the ring forms. Photograph the flash moving around the school. |
+| The green passage | Find the turtle with the amber tag behind the starting position. Read the tag through the lens for two seconds, then follow within 24 m. The turtle circles if you fall behind. Catch her feeding in Lantern Grove. |
+| A light in the veil | Visit Moonbell Drift at night (**N**). Stop 7–25 m from the signal, turn off the headlights (**L**) and wait quietly for five seconds. Photograph the ray's glowing wings. If you startle it with sonar, light or a close approach, back off and wait. |
+
+Use **T** and **G** to open the camera and focus. Press **F** during the gold countdown with at least two stars. On touchscreens, tap the highlighted instruction. The displays repeat. You can pause a study, follow another signal and resume from the last completed step. The turtle's position along its route is saved too.
+
+Each study earns a badge, a field note and a copy of the qualifying photograph. Your best portrait stays in the album. Earn all three badges to reach **Reef naturalist** and open **Field print** in Research. Save all three observations, badges, depths and ratings together as a PNG. If an image is missing after storage fills up, repeat that study to replace it.
+
+### Blackwater dive
+
+Choose **Start photo dive** on the Titanic chart to join the cable at the surface. The ride stops beside three animals. Press **G** outside the camera to ride to the next stop or halt the cable. Moving or steering hands control back to you immediately. The full ride to the bow takes about a minute and a half, plus as long as you like at each stop.
+
+| Depth | Subject | Three-star opportunity |
+| --- | --- | --- |
+| 420 m | Prism comb jelly | Turn on the headlights to catch the bands of color. |
+| 1,480 m | Jewel squid | Send a ping with **X** or the left stick click. Photograph the display before the lights fade. |
+| 3,180 m | Midnight angler | Switch the headlights off and wait for the lure to come closer. |
+
+Between the squid and the angler, watch for the **Siphonophore Drift**. Use **Stop & ping** to watch the colonies light up. Press **G** to continue.
+
+Collect a portrait of each of the three animals to unlock **Dive print** in the album. Save the three images together on a single PNG with your actual depths and ratings.
+
 ## Dive to RMS Titanic
 
-Open the chart with **M**, select **09 · Titanic** northwest of the reef and choose **Set course**. Press **G** to face the descent line and approach near the surface. When the depth scale appears, release forward thrust and hold **Q** to descend. The cable has a numbered marker every 100 m.
+Open the chart with **M**, select **09 · Titanic** northwest of the reef and choose **Set course**. Press **G** to face the descent line and approach near the surface. When the depth scale appears, release forward thrust. Press **G** to ride the cable or hold **Q** to descend manually. The cable has a numbered marker every 100 m.
 
-The bow lies at **3,800 m**. Allow about **12 minutes 40 seconds** for the descent, or **6 minutes 20 seconds** with **Shift** held. Face north to see the bow and press **F** to survey it. This dive is optional. You can resume partway down or use **Return to reef** in the pause menu to go back with your discoveries.
+The bow lies at **3,800 m**. Allow about **12 minutes 40 seconds** for a manual descent, or **6 minutes 20 seconds** with **Shift** held. Face north to see the bow and press **F** to survey it. This dive is optional. You can resume partway down or use **Return to reef** in the pause menu to go back with your discoveries.
 
 In this playtest build, **Teleport to wreck** on the Titanic chart takes you straight to the bow. You still need to scan it. **Set course** keeps the full dive, with a low rumble and creaking hull as the pressure rises.
 
@@ -46,12 +96,16 @@ Open **Wreck log** on the Titanic chart or in the field log. Select a numbered r
 | Aim and pitch | Drag the water, or I / K for pitch | Right stick |
 | Dive / rise | Q / E | Left / right trigger |
 | Boost | Hold Shift | Hold RB |
-| Face waypoint / observe a tracked animal | G or click the diamond | LB |
+| Face waypoint / observe / ride or stop cable | G or click the diamond | LB |
 | Level out | R | B |
 | Sonar | F or click the radar | A |
+| Wildlife camera | T | Press right stick (R3) |
+| Find subject / capture in camera | G / F | LB / A |
+| Ping in camera | X | Press left stick (L3) |
 | Pilot / chase view | C | Y |
 | Headlights | L | X |
 | Dive chart / field log | M / J | D-pad left / right |
+| Tide table | Y or click the current reading | Menu → Tide table |
 | Day / night | N | D-pad down |
 | Hide or restore instruments | H | D-pad up |
 | Pause and settings | Esc | Menu |
@@ -106,8 +160,8 @@ If motion is choppy, lower **Graphics** in the pause menu. Software WebGL render
 
 | Command | Coverage |
 | --- | --- |
-| `npm run test:ui` | Keyboard, mouse, fullscreen pointer grab, simulated multi-touch and gamepad, responsive menus, wildlife tracking, audio, storage, graphics recovery, a Titanic dive, all five wreck records and the Liner unlock |
-| `npm run test:render` | Day and night at 22 viewpoints, checking surface peeks, steep descents, wreck interiors, WebGL errors and invalid colour values on HDR targets |
+| `npm run test:ui` | Keyboard, mouse, fullscreen pointer grab, simulated multi-touch and gamepad, responsive menus, wildlife tracking, audio, storage, graphics recovery, reef research, free drift, all 12 tide observations, the cable ride, portraits, both photo prints, Titanic survey and hull unlocks |
+| `npm run test:render` | Day and night at 33 viewpoints, checking all four tides, surface peeks, steep descents, research encounters, blackwater wildlife, wreck interiors, WebGL errors and invalid colour values on HDR targets |
 | `npm run test:offline` | Standalone file with networking disabled, sonar, photo downloads, replacement and reloading a save. Run the build first. |
 | `npm run playtest` | A real-time voyage using the helm, chart and sonar. It visits sites 01–08, records all nine species and checks the final reward. |
 | `npm run check` | All of the above, including the production build |

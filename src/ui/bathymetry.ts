@@ -3,6 +3,8 @@ import type { Pilot } from '../world/navigation.ts'
 import { TAU, clamp, mix } from '../world/math.ts'
 import { wreckRooms } from '../world/wreck.ts'
 import type { Survey } from '../survey.ts'
+import { migration, type Study } from '../world/research.ts'
+import { grounds, type Tide } from '../world/tides.ts'
 
 const stops = [
   [0,14,100,111],[25,10,75,93],[50,6,46,74],[75,10,33,61],[120,11,18,40]
@@ -67,7 +69,7 @@ export function wreckPlan(ctx:CanvasRenderingContext2D,x:number,y:number,scale:n
   ctx.restore()
 }
 
-export function paintChart(canvas:HTMLCanvasElement,pilot:Pilot,selected: {x:number,z:number},survey:Survey) {
+export function paintChart(canvas:HTMLCanvasElement,pilot:Pilot,selected: {x:number,z:number},survey:Survey,study?:Study,forecast?:Tide) {
   const size=canvas.width=canvas.height=840
   const view=chartView(pilot.position)
   const ctx=canvas.getContext('2d')!
@@ -90,6 +92,47 @@ export function paintChart(canvas:HTMLCanvasElement,pilot:Pilot,selected: {x:num
   ctx.setLineDash([10,11])
   ctx.beginPath();ctx.moveTo(u*size,v*size);ctx.lineTo(x*size,y*size);ctx.stroke()
   ctx.setLineDash([])
+  if(forecast) {
+    const sample=pilot.position.clone(), current=sample.clone()
+    ctx.save()
+    ctx.lineWidth=5
+    for(let i=1;i<10;i++)for(let j=1;j<10;j++) {
+      if(Math.hypot(i-5,j-5)>4.4)continue
+      sample.set(view.x+(i/5-1)*view.radius,-16,view.z+(j/5-1)*view.radius)
+      forecast.sample(sample,current)
+      const speed=current.length()
+      if(speed<.08)continue
+      ctx.save()
+      ctx.translate(i*size/10,j*size/10)
+      ctx.rotate(Math.atan2(current.z,current.x))
+      ctx.strokeStyle='#7bf4df96'
+      ctx.beginPath()
+      ctx.moveTo(-14*speed,0);ctx.lineTo(14*speed,0)
+      ctx.moveTo(14*speed-10,-9);ctx.lineTo(14*speed,0);ctx.lineTo(14*speed-10,9)
+      ctx.stroke()
+      ctx.restore()
+    }
+    ctx.restore()
+  }
+  if(study) {
+    if(study==='passage') {
+      ctx.lineWidth=7
+      ctx.strokeStyle='#66f2e7'
+      ctx.beginPath()
+      for(const point of migration.getSpacedPoints(32)) {
+        const [a,b]=chartUV(point.x,point.z,view)
+        ctx.lineTo(a*size,b*size)
+      }
+      ctx.stroke()
+    }
+    ctx.beginPath()
+    ctx.arc(x*size,y*size,size*25/(2*view.radius),0,TAU)
+    ctx.fillStyle='#ffda7830';ctx.fill()
+    ctx.strokeStyle='#ffda78';ctx.lineWidth=5;ctx.stroke()
+    ctx.fillStyle='#ffda78'
+    ctx.beginPath()
+    ctx.arc(x*size,y*size,12,0,TAU);ctx.fill()
+  }
   if(pilot.position.y< -3700) {
     const [a,b]=chartUV(trench.x,trench.z,view)
     wreckPlan(ctx,a*size,b*size,size/(2*view.radius),survey)
@@ -105,6 +148,32 @@ export function paintChart(canvas:HTMLCanvasElement,pilot:Pilot,selected: {x:num
   ctx.beginPath();ctx.moveTo(0,-24);ctx.lineTo(17,18);ctx.lineTo(0,11);ctx.lineTo(-17,18);ctx.closePath()
   ctx.fill();ctx.stroke()
   ctx.restore()
+  if(forecast) {
+    ctx.save()
+    ctx.lineWidth=5
+    ctx.textAlign='center'
+    ctx.textBaseline='middle'
+    ctx.font='600 43px "Space Grotesk",sans-serif'
+    for(const [i,g] of grounds.entries()) {
+      const point=forecast.grounds[g]
+      const [a,b]=chartUV(point.x,point.z,view)
+      const dx=(a-u)*size, dy=(b-v)*size
+      const ink=point===selected?'#ffd269':'#6ffde1'
+      let x=a*size, y=b*size
+      if(Math.hypot(dx,dy)<64) {
+        // Call out a nearby school to the side of the boat symbol.
+        x=u*size+(dx<0?-75:75)
+        ctx.strokeStyle=ink
+        ctx.beginPath();ctx.moveTo(a*size,y);ctx.lineTo(x,y);ctx.stroke()
+      }
+      ctx.fillStyle=ink
+      ctx.strokeStyle='#062336'
+      ctx.beginPath();ctx.arc(x,y,34,0,TAU);ctx.fill();ctx.stroke()
+      ctx.fillStyle='#061d2f'
+      ctx.fillText(String(i+1),x,y)
+    }
+    ctx.restore()
+  }
   ctx.fillStyle='#bad6de';ctx.textAlign='center'
   ctx.font='600 25px "Space Grotesk",sans-serif'
   ctx.fillText('N',419,39)

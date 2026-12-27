@@ -2,18 +2,32 @@ import { Vector3 } from 'three'
 import { OBSERVE_RANGE, PING_RANGE, PING_SPEED, SPECIES_RANGE, SITE_RANGE, sites, songSites, species, titanic, trench, trenchDistance, type Species, type Sighting } from './world/chart.ts'
 import { clamp } from './world/math.ts'
 import { ROOM_RANGE, wreckCourse, wreckRooms, type WreckRoom } from './world/wreck.ts'
+import { PRISM_GOAL, validPortrait, type Portrait, type Subject } from './world/portraits.ts'
+import { Research } from './world/research.ts'
+import { Tide, tideKey, type Observation } from './world/tides.ts'
 
 export const SAVE_KEY = 'subaqua.expedition.v1'
 export const RECHARGE = 3
 const validIds=new Set(sites.map(s=>s.id))
 const validSpecies=(id:unknown): id is Species => typeof id==='string' && Object.hasOwn(species,id)
 
-export type Discovery = { site: string | null, room?: WreckRoom, animals: Species[], complete: boolean }
-export type SurveySave = { found: string[], rooms: string[], animals: Species[], target: string|null, tracking: Species|null, travel: number, deepest: number }
+export type Discovery = { site: string | null, room?: WreckRoom, animals: Species[], complete: boolean, feeding?:Observation }
+export type SurveySave = { found: string[], rooms: string[], animals: Species[], portraits: Portrait[], research:ReturnType<Research['save']>, tide:ReturnType<Tide['save']>, target: string|null, tracking: Species|null, travel: number, deepest: number }
 export class Survey {
   found = new Set<string>()
   rooms = new Set<string>()
   animals = new Set<Species>()
+  portraits = new Map<Subject,Portrait>()
+  research=new Research()
+  tide=new Tide()
+  get perfect() { return [...this.portraits.values()].filter(p=>p.stars===3).length }
+  get prism() { return this.perfect>=PRISM_GOAL }
+  keep(shot:Portrait) {
+    if(!validPortrait(shot,this.complete) || (this.portraits.get(shot.id)?.stars??0)>shot.stars)return false
+    this.portraits.delete(shot.id)
+    this.portraits.set(shot.id,shot)
+    return true
+  }
   target: string | null = sites[0].id
   tracking: Species|null = null
   origin = new Vector3()
@@ -47,6 +61,10 @@ export class Survey {
   // The marker and helm must agree even when a tracked animal swims into
   // scan range over an unsurveyed site.
   guidance(p:Vector3,sightings:Sighting[]) {
+    const study=this.research.point
+    if(study)return {point:study,heard:false}
+    const ground=this.tide.guidance(p)
+    if(ground)return {point:ground,near:this.tide.nearby(p)===this.tide.course?ground:undefined,heard:false}
     const call=this.contact(p,sightings)
     const site=this.nearest(p)
     const near=site&&p.distanceToSquared(site.position)<=SITE_RANGE**2?site:this.roomAt(p)
@@ -86,6 +104,7 @@ export class Survey {
     if (this.charge<1) return false
     this.elapsed=0
     this.origin.copy(p)
+    this.research.ping(p)
     const close=this.nearest(p)
     const id=close && close.position.distanceTo(p)<=SITE_RANGE ? close.id : null
     const list=new Set<Species>()
@@ -94,6 +113,10 @@ export class Survey {
       if(!this.animals.has(creature.id) && p.distanceToSquared(creature.position)<=SPECIES_RANGE**2) list.add(creature.id)
     }
     this.pending={site:id,animals:[...list],complete:false}
+    const ground=this.tide.nearby(p)
+    if(ground && (this.tide.course===ground||!this.tide.log.has(tideKey(this.tide.phase,ground))) &&
+      nearby.some(c=>c.id===ground&&c.feeding&&p.distanceToSquared(c.position)<=SPECIES_RANGE**2))
+      this.pending.feeding={ground,phase:this.tide.phase}
     const room=this.roomAt(p)
     if(room)this.pending.room=room
     return true
@@ -104,6 +127,11 @@ export class Survey {
     if(!this.pending||this.elapsed<.76) return null
     const result=this.pending
     this.pending=null
+    if(result.feeding) {
+      const {ground,phase}=result.feeding
+      this.tide.log.add(tideKey(phase,ground))
+      if(this.tide.course===ground)this.tide.course=null
+    }
     if(result.site) {
       this.found.add(result.site)
       if(result.site===this.target || !this.target) {
@@ -123,7 +151,8 @@ export class Survey {
   }
 
   save(travel:number, deepest:number):SurveySave {
-    return { found:[...this.found], rooms:[...this.rooms], animals:[...this.animals], target:this.target, tracking:this.tracking, travel, deepest }
+    return { found:[...this.found], rooms:[...this.rooms], animals:[...this.animals], portraits:[...this.portraits.values()],
+      research:this.research.save(), tide:this.tide.save(), target:this.target, tracking:this.tracking, travel, deepest }
   }
 
   restore(data:unknown) {
@@ -134,6 +163,11 @@ export class Survey {
     this.rooms=new Set(Array.isArray(raw.rooms)?raw.rooms.filter(id=>wreckRooms.some(room=>room.id===id)):[])
     this.animals=new Set(raw.animals.filter(validSpecies))
     if(!this.complete) this.animals.delete('aster')
+    this.portraits.clear()
+    this.research.restore(raw.research)
+    this.tide.restore(raw.tide)
+    if(this.research.active)this.tide.course=null
+    if(Array.isArray(raw.portraits))for(const shot of raw.portraits)this.keep(shot)
     this.target=raw.target===null || raw.target && validIds.has(raw.target) ? raw.target :
       sites.find(s=>!this.found.has(s.id))?.id ?? null
     this.tracking=validSpecies(raw.tracking) && (raw.tracking!=='aster'||this.complete) ? raw.tracking:null

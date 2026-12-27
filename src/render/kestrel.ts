@@ -2,9 +2,10 @@ import { CanvasTexture, Group, Mesh, PlaneGeometry, Vector3 } from 'three'
 import { Cockpit } from './cockpit.ts'
 import { type Finish, Model } from './model.ts'
 import { rgb, type Ocean } from './ocean.ts'
-import { TAU, clamp, damp, ease, mix, smooth, wrapAngle } from '../world/math.ts'
-import { bearing, seabed } from '../world/chart.ts'
+import { TAU, DEG, clamp, damp, ease, mix, smooth, wrapAngle } from '../world/math.ts'
+import { bearing, OBSERVE_RANGE, seabed } from '../world/chart.ts'
 import type { Bathymetry, Pilot } from '../world/navigation.ts'
+import type { Survey } from '../survey.ts'
 
 export const finishes=[
   {id:'sunbeam',name:'Sunbeam',body:0xffac07,pods:0xffc117,trim:0xe57902},
@@ -12,8 +13,17 @@ export const finishes=[
   {id:'lagoon',name:'Lagoon',body:0x12d4b8,pods:0x53efdd,trim:0x078178},
   {id:'glacier',name:'Glacier',body:0xe0f3ff,pods:0xbcd8ed,trim:0x2d679a},
   {id:'aster',name:'Aster',body:0x1b3c9f,pods:0x128cc2,trim:0xffb93c},
-  {id:'liner',name:'Liner',body:0x091427,pods:0xf7a644,trim:0xffbe47}
+  {id:'liner',name:'Liner',body:0x091427,pods:0xf7a644,trim:0xffbe47},
+  {id:'prism',name:'Prism',body:0x6233aa,pods:0x32ffe1,trim:0xfc86db},
+  {id:'neap',name:'Neap',body:0x062b86,pods:0x0adebc,trim:0xff7049}
 ]
+
+export function finishGoal(id:string,survey?:Survey) {
+  if(id==='aster'&&!survey?.animals.has('aster'))return 'Follow the final call to unlock this finish'
+  if(id==='liner'&&!survey?.wreckComplete)return 'Map all five Titanic rooms to unlock Liner'
+  if(id==='prism'&&!survey?.prism)return 'Take three different three-star portraits to unlock Prism'
+  if(id==='neap'&&!survey?.tide.complete)return 'Log each feeding ground on all four tides to unlock Neap'
+}
 
 // Model space keeps the gilt stripe level with the hull as the sub banks
 // and the Aster flecks fixed to the enamel as light travels to the stern.
@@ -26,6 +36,25 @@ const livery=`
     float stripe=1.-smoothstep(.03-edge,.03+edge,abs(y-.38));
     paint=mix(paint,vec3(1.,.69,.2),stripe);
     glow+=.35*stripe;
+  #elif defined(PRISM)
+    float wave=localPos.y-.24*sin(localPos.z*2.+time*.8);
+    vec3 spectrum=.55+.45*cos(2.2*wave+.8*localPos.z+vec3(0.,2.,4.)+time*.64);
+    float band=1.-smoothstep(.032,.068,abs(abs(wave)-.23));
+    paint=mix(paint,spectrum,.25+.54*fresnel+.21*band);
+    glow+=band*1.6+.24*fresnel;
+  #elif defined(NEAP)
+    vec3 q=localPos;
+    float level=q.y-.32*sin(2.9*q.z+1.8*q.x)-.10*cos(4.9*q.x-2.1*q.z);
+    paint=mix(paint,vec3(.02,.81,.74),smoothstep(.0,1.42,level));
+    // Draw every fourth contour as a brighter index line, like a depth chart.
+    float depth=level*4.6-.81;
+    float indexLine=1.-smoothstep(.1,.45,abs(fract(depth*.25+.5)-.5)*4.);
+    float edge=max(.01,.6*fwidth(depth));
+    float width=.054+.049*indexLine;
+    float line=1.-smoothstep(width-edge,width+edge,abs(fract(depth+.5)-.5));
+    line*=1.-smoothstep(.24,.62,edge);
+    paint=mix(paint,vec3(.48,1.,.92),line*(.56+.44*indexLine));
+    glow+=line*(.51+.91*indexLine);
   #else
   if(emission>0.) {
     vec3 q=localPos;
@@ -186,13 +215,14 @@ export class Kestrel {
   elevation = 0
   zoom = 1
   firstPerson = false
+  lens = false
   cockpit?: Cockpit
   lights = true
   reveal = 1
   private arm = 1
   private clearance = 0
   private tight = false
-  get inCabin() { return this.firstPerson||this.tight }
+  get inCabin() { return !this.lens && (this.firstPerson||this.tight) }
   private lastHeading = 0
   private bank = 0
   private subject?:Vector3
@@ -207,10 +237,19 @@ export class Kestrel {
   }
   get watching() {return !!this.subject}
 
+  takeHelm(pilot:Pilot) {
+    // Through the lens, thrust should approach the subject in the viewfinder.
+    if(this.lens && this.subject) {
+      pilot.aim(this.pan,this.tilt)
+      this.pan=this.tilt=this.framing=0
+    }
+    this.watch()
+  }
+
   // Keep the helm fixed during a wildlife observation. Pan on the shorter
   // arc, leave room for both silhouettes, then ease back behind the boat.
   private track(pilot:Pilot,dt:number) {
-    if(this.subject && (this.watchTime-=dt)<=0)this.watch()
+    if(this.subject && (this.lens?this.subject.distanceToSquared(pilot.position)>OBSERVE_RANGE**2:(this.watchTime-=dt)<=0))this.watch()
     const p=pilot.position,q=this.subject
     const yaw=q?wrapAngle(bearing(p,q)-pilot.heading):0
     const tilt=q?Math.atan2(q.y-p.y,Math.hypot(q.x-p.x,q.z-p.z))-pilot.pitch:0
@@ -224,16 +263,18 @@ export class Kestrel {
 
   constructor(ocean: Ocean) {
     this.sub = buildSub(ocean)
-    this.setPaint(this.finish.id,false)
+    this.setPaint(this.finish.id)
     ocean.dynamic.add(this.sub.root)
   }
 
-  setPaint(id:unknown,aster:boolean,liner=false) {
-    this.finish=finishes.find(f=>f.id===id&&(aster||f.id!=='aster')&&(liner||f.id!=='liner'))??finishes[0]
+  setPaint(id:unknown,survey?:Survey) {
+    this.finish=finishes.find(f=>f.id===id&&!finishGoal(f.id,survey))??finishes[0]
     const body=this.sub.body
-    const striped=this.finish.id==='liner'
-    if(!!body.defines.LINER!==striped) {
+    const striped=this.finish.id==='liner', iridescent=this.finish.id==='prism', charted=this.finish.id==='neap'
+    if(!!body.defines.LINER!==striped || !!body.defines.PRISM!==iridescent || !!body.defines.NEAP!==charted) {
       body.defines.LINER=striped
+      body.defines.PRISM=iridescent
+      body.defines.NEAP=charted
       body.needsUpdate=true
     }
     for(const part of ['body','pods','trim'] as const) {
@@ -266,7 +307,7 @@ export class Kestrel {
     const angle = pilot.heading+this.orbit+this.pan
     const camPitch = clamp(pilot.pitch + this.elevation+this.tilt,-1.38,1.38)
     const lift=ease(pilot.peek)
-    if (!this.firstPerson) {
+    if (!this.firstPerson&&!this.lens) {
       const p=pilot.position
       const portrait=1-smooth(.4,.91,camera.aspect)
       const surface=1-smooth(1.7,6.6,-p.y)
@@ -310,13 +351,19 @@ export class Kestrel {
       const aim=clamp(camPitch-.084,boom-.08,boom+framing)
       camera.rotation.set(aim,-angle,this.bank*.055,'YXZ')
     }
-    if(this.inCabin) {
+    if(this.inCabin||this.lens) {
       // Look through the canopy when a rock or the surface blocks the view.
       // Restore chase view automatically when the boom has room again.
       camera.position.copy(root.position).addScaledVector(uniforms.forward.value,.56)
       camera.position.y+=.21
       root.visible=false
       camera.rotation.set(camPitch,-angle,this.bank*.42,'YXZ')
+    }
+    // Keep room for fins on a phone held upright.
+    const zoom=this.lens?Math.min(1.32,camera.aspect*Math.tan(camera.fov*DEG*.5)/.57):1
+    if(camera.zoom!==zoom) {
+      camera.zoom=zoom
+      camera.updateProjectionMatrix()
     }
     if(lift>0) {
       // Keep the horizon in reach even if the bow was steeply pitched on ascent.

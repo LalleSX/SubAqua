@@ -156,6 +156,14 @@ export class Hydrophone {
     this.tone(1590,1538,.057,.69)
     this.tone(152,44,.12,1.34)
   }
+  shutter() {
+    this.tone(930,115,.14,.045,0,.002)
+    this.tone(390,72,.19,.074,.068,.003)
+  }
+  beacon() {
+    this.tone(1240,880,.075,.36)
+    this.tone(1240,880,.05,.42,.28)
+  }
   contact(speed:number) {
     const force=clamp(speed/10)
     this.tone(88,32,.16*force,.57)

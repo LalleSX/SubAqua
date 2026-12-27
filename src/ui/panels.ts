@@ -1,6 +1,6 @@
 import { bearing, chartUV, chartView, RADIUS, sites, songSites, species, titanic, type Species, SITE_RANGE, SPECIES_RANGE } from '../world/chart.ts'
 import type { Pilot } from '../world/navigation.ts'
-import { finishes, type Kestrel } from '../render/kestrel.ts'
+import { finishes, finishGoal, type Kestrel } from '../render/kestrel.ts'
 import type { Quality } from '../render/ocean.ts'
 import type { Photographs } from '../photos.ts'
 import type { Survey } from '../survey.ts'
@@ -10,16 +10,28 @@ import { byId } from './instruments.ts'
 import { desktop } from '../desktop.ts'
 import { paintChart } from './bathymetry.ts'
 import { illustration } from './illustrations.ts'
-import { ROOM_RANGE, wreckCourse, wreckRooms, type WreckRoom } from '../world/wreck.ts'
+import { ROOM_RANGE, roomHint, wreckCourse, wreckRooms, type WreckRoom } from '../world/wreck.ts'
 import { wreckProfile } from './wreck-profile.ts'
+import { divePrint, fieldPrint, specimens } from './dive-print.ts'
+import { names, portraitKey, PRISM_GOAL, stars, subjects, type Subject } from '../world/portraits.ts'
+import { evidenceKey, migration, studies, studyIds, type Study } from '../world/research.ts'
+import { emblem } from './research-emblems.ts'
+import { currentReading, phaseNames, phases, grounds, patterns, tideKey, feedingRange, Tide, type Ground, type Phase } from '../world/tides.ts'
+import { tidePlot } from './tide-plot.ts'
 import './panels.css'
 
-type Page = 'pause'|'map'|'log'|'help'|'confirm'|'picture'|'wreck'
+type Page = 'pause'|'map'|'log'|'help'|'confirm'|'picture'|'wreck'|'album'|'print'|'research'|'portfolio'|'tides'
 type PanelActions = {
   onPause: (paused:boolean)=>void
   onChange: ()=>void
   reset:(erase:boolean)=>void
   teleport:()=>void
+  photoDive:()=>void
+  study:(id:Study|null)=>void
+  planDive:(phase:Phase,ground?:Ground)=>void
+  camera:(id?:Subject)=>void
+  canFocus:(id:Subject)=>boolean
+  helm:()=>void
   quality:(mode?:Quality)=>Quality
   sound:(change?:boolean)=>boolean
   night:(change?:boolean)=>boolean
@@ -37,10 +49,13 @@ const button=(id:string,title:string,symbol?:string,style='')=>'<button class="'
 const two=(n:number)=>String(n).padStart(2,'0')
 const indexOf=(speciesKey:Species)=>Object.keys(species).indexOf(speciesKey)
 const legend = [
+  ['Y','Tide table'],
+  ['T','Wildlife camera'],['F','Capture in camera'],['X','Ping in camera'],['G','Find a subject in camera'],
   ['W S','Forward / reverse'],['A D','Turn left / right'],['Q E','Dive / rise'],['Shift','Boost'],['Drag','Steer and pitch'],['I K','Pitch up / down'],['R','Level out'],['Scroll','Zoom'],
   ['Right drag','Orbit camera'],['G','Face waypoint'],['F','Sonar and scan'],['L','Headlights'],['C','Change view'],['M','Dive chart'],['J','Field log'],['V','Sound'],['N','Day / night'],['H','Hide instruments'],['P','Save a photo'],['Esc','Pause / resume']
 ]
 const controllerLegend=[
+  ['R3','Wildlife camera'],['A','Capture in camera'],['L3','Ping in camera'],['LB','Find a subject in camera'],
   ['Left stick','Thrust and steer'],['Right stick','Steer and pitch'],['LT RT','Dive / rise'],['RB','Boost'],
   ['LB','Face waypoint'],['A','Sonar and scan'],['B','Level out'],['X','Headlights'],['Y','Change view'],
   ['←','Dive chart'],['→','Field log'],['↑','Hide instruments'],['↓','Day / night'],['Menu','Pause / resume'],
@@ -54,6 +69,10 @@ export class Panels {
   private chosen=0
   private room?:WreckRoom
   private specimen:Species='manta'
+  private subject:Subject='comb'
+  private study:Study='wheel'
+  private phase:Phase='flood'
+  private ground:Ground='shoal'
   private pilot:Pilot
   private survey:Survey
   private sub:Kestrel
@@ -77,6 +96,13 @@ export class Panels {
       const b=(e.target as Element).closest('button')
       const id=b?.dataset.id
       if (!id) return
+      if(id.startsWith('phase-')||id.startsWith('ground-')) {
+        if(id.startsWith('phase-'))this.phase=id.slice(6) as Phase
+        else this.ground=id.slice(7) as Ground
+        this.tideTable()
+        this.content.querySelector<HTMLButtonElement>('[data-id="'+id+'"]')!.focus({preventScroll:true})
+        return
+      }
       if(id.startsWith('site-')) {
         this.chosen=Number(id.slice(5))
         this.chartDetail()
@@ -92,8 +118,19 @@ export class Panels {
         this.logDetail()
         return
       }
+      if(id.startsWith('subject-')) {
+        this.subject=id.slice(8) as Subject
+        this.albumDetail()
+        return
+      }
+      if(id.startsWith('study-')) {
+        this.study=id.slice(6) as Study
+        this.render()
+        this.content.querySelector<HTMLButtonElement>('[data-id="'+id+'"]')!.focus()
+        return
+      }
       if(id.startsWith('paint-')) {
-        this.sub.setPaint(id.slice(6),this.survey.animals.has('aster'),this.survey.wreckComplete)
+        this.sub.setPaint(id.slice(6),this.survey)
         actions.onChange()
       }
       switch(id) {
@@ -110,7 +147,28 @@ export class Panels {
           return
         case 'resume':this.dialog.close();return
         case 'input-guide':this.gamepadHelp=!this.gamepadHelp;break
-        case 'pause':case 'log':case 'help':case 'map':case 'confirm':case 'wreck': this.open(id);return
+        case 'pause':case 'log':case 'help':case 'map':case 'confirm':case 'wreck':case 'album':case 'print':case 'research':case 'portfolio': this.open(id);return
+        case 'tides':this.open('tides');return
+        case 'wait-tide':case 'track-ground':
+          actions.planDive(this.phase,id==='track-ground'?this.ground:undefined)
+          this.dialog.close()
+          return
+        case 'glide':
+          this.survey.tide.glide=!this.survey.tide.glide
+          actions.onChange()
+          break
+        case 'begin':actions.study(this.study);this.dialog.close();return
+        case 'ray-study':this.open('research','veil');return
+        case 'suspend':actions.study(null);this.dialog.close();return
+        case 'photo-dive':actions.photoDive();this.dialog.close();return
+        case 'lens':actions.camera();this.dialog.close();return
+        case 'focus':actions.camera(this.subject);this.dialog.close();return
+        case 'seek':
+          actions.helm()
+          this.survey.tracking=this.subject as Species
+          actions.onChange()
+          this.dialog.close()
+          return
         case 'home':case 'reset':actions.reset(id==='reset');this.dialog.close();return
         case 'teleport':
           actions.teleport()
@@ -118,7 +176,7 @@ export class Panels {
           return
         case 'track': {
           const site=sites[this.chosen]
-          this.sub.watch()
+          actions.helm()
           this.survey.tracking=null
           this.survey.target=site.id
           actions.onChange()
@@ -137,25 +195,33 @@ export class Panels {
           this.open('picture')
           return
         case 'download':{
-          const site=this.photoSite, url=actions.photographs.get(site.id)
+          const link=document.createElement('a')
+          if(this.page==='print'||this.page==='portfolio') {
+            link.href=byId<HTMLCanvasElement>('plate').toDataURL('image/png')
+            link.download=this.page==='portfolio'?'SubAqua-Reef-Naturalist.png':'SubAqua-Blackwater.png'
+            link.click()
+            return
+          }
+          const key=this.page==='research'?evidenceKey(this.study):this.page==='album'?portraitKey(this.subject):this.photoSite.id
+          const url=actions.photographs.get(key)
           if(url){
-            const link=document.createElement('a')
             link.href=url
-            link.download='SubAqua-'+site.id+'.jpg'
+            link.download='SubAqua-'+key+'.jpg'
             link.click()
           }
           return
         }
         case 'follow':
-          this.sub.watch()
+          actions.helm()
           this.survey.tracking=this.survey.tracking===this.specimen?null:this.specimen
           actions.onChange()
           this.dialog.close()
           return
         case 'observe':
+          actions.helm()
           if(actions.observe(this.specimen,true))this.dialog.close()
           return
-        case 'clear': this.sub.watch();this.survey.tracking=null;this.survey.target=null;actions.onChange();this.dialog.close();return
+        case 'clear': actions.helm();this.survey.tracking=null;this.survey.target=null;actions.onChange();this.dialog.close();return
         case 'lights':actions.lamps();break
         case 'sound':actions.sound(true);break
         case 'night':actions.night(true);break
@@ -196,9 +262,15 @@ export class Panels {
     else this.open(page)
   }
 
-  open(page: Page) {
+  open(page: Page,study?:Study) {
     this.stopSong()
+    const previous=this.page
     this.page=page
+    if(page==='tides') {
+      const {tide}=this.survey
+      this.phase=tide.phase
+      this.ground=tide.course??tide.nearby(this.pilot.position)??'shoal'
+    }
     if(page==='help')this.gamepadHelp=document.documentElement.classList.contains('controller')
     if(page==='map') {
       this.room=undefined
@@ -215,6 +287,16 @@ export class Panels {
       byId('new').hidden=true
       this.specimen=this.survey.subject??Array.from(this.survey.animals).at(-1)??'manta'
     }
+    if(page==='album') {
+      byId('new').hidden=true
+      this.subject=Array.from(this.survey.portraits.keys()).at(-1)??'comb'
+    }
+    if(page==='research' && previous!=='portfolio') {
+      const r=this.survey.research
+      this.study=study??r.encounter??studyIds.find(id=>r.steps[id]===1||r.steps[id]===2)??
+        studyIds.find(id=>r.steps[id]<3)??'wheel'
+      byId('new').hidden=true
+    }
     this.render()
     if(!this.dialog.open) {
       this.actions.onPause(true)
@@ -229,13 +311,14 @@ export class Panels {
 
   private render() {
     this.dialog.dataset.page=this.page
-    const a=this.actions, survey=this.survey
+    const a=this.actions, survey=this.survey, tide=survey.tide
     switch(this.page) {
       case 'pause':
         this.content.innerHTML=this.header('Dive paused','SubAqua')+
           '<p>Explore the reef and use sonar within '+SITE_RANGE+' m of each site. Your field log follows you between dives.</p>'+
           '<div class="panel-row">'+button('resume','Resume dive','play','primary')+button('help','Controls','keyboard')+'</div>'+
           '<div class="panel-row">'+button('map','Dive chart','map')+button('log','Field log','log')+'</div>'+
+          '<div class="panel-row">'+button('tides','Tide table · '+phaseNames[tide.phase]+' · '+currentReading(tide.water),'tides')+'</div>'+
           '<div class="settings">'+
           this.paintOptions()+
           '<label>Graphics<select aria-label="Graphics quality">'+['high','balanced','low'].map(m=>'<option value="'+m+'"'+(m===a.quality()?' selected':'')+'>'+m[0].toUpperCase()+m.slice(1)+'</option>').join('')+'</select></label>'+
@@ -250,7 +333,7 @@ export class Panels {
         break
       case 'confirm':
         this.content.innerHTML=this.header('Reset expedition?','Start over')+
-          '<p>This clears surveyed sites, wreck records, photographs, wildlife entries, unlocks and dive statistics on this device.</p>'+
+          '<p>This clears surveyed sites, research, tide observations, wreck records, photographs, wildlife entries, unlocks and dive statistics on this device.</p>'+
           '<div class="panel-row">'+button('pause','Keep my log',undefined,'primary')+button('reset','Reset expedition',undefined,'danger')+'</div>'
         break
       case 'help':
@@ -263,6 +346,7 @@ export class Panels {
             'On touchscreens, push the stick beyond its rim to boost. Drag the water to aim, change depth with the arrows and tap sonar to scan. In fullscreen the mouse steers directly, and Esc pauses to free the pointer.'))+'</p>'+
           '<div class="panel-row">'+button('resume','Resume dive',undefined,'primary')+button('input-guide',this.gamepadHelp?'Keyboard':'Gamepad')+button('pause','Settings')+'</div>'
         break
+      case 'tides':this.tideTable();break
       case 'map':{
         const view=chartView(this.pilot.position)
         this.content.innerHTML=this.header('Dive chart',survey.found.size+' of '+sites.length+' sites surveyed')+
@@ -273,8 +357,11 @@ export class Panels {
               (s===titanic?'<span class="pin-label">Titanic</span>':'')+
               (survey.found.has(s.id)?icon('check'):two(i+1))+'</button>'
           }).join('')+'</div><div class="site-detail"><div id="chart-detail"></div><div class="panel-row">'+button('track','Set course','route','primary')+'</div>'+
-          '<div class="panel-row" id="shortcut">'+button('teleport','Teleport to wreck','depth')+'</div></div></div>'+
-          '<div class="minor-row">'+button('log','Field log','log')+(survey.target||survey.tracking?button('clear','Clear waypoint'):'')+'</div>'
+          '<div id="shortcut"><div class="panel-row">'+button('photo-dive','Start photo dive','camera')+'</div>'+
+          '<div class="panel-row">'+button('teleport','Teleport to wreck','depth')+'</div></div></div></div>'+
+          '<div class="minor-row">'+button('log','Field log','log')+button('research','Research','route')+
+          button('tides','Tide table','tides')+
+          (survey.target||survey.tracking||survey.research.active||tide.course?button('clear','Clear waypoint'):'')+'</div>'
         this.chartDetail()
         break
       }
@@ -294,16 +381,55 @@ export class Panels {
       case 'picture':{
         const site=this.photoSite
         this.content.innerHTML=this.header(site.name,'Chart photograph')+
-          '<div id="print"></div><p>'+site.note+'</p>'+
+          '<div id="print"></div>'+this.photoNotice()+'<p>'+site.note+'</p>'+
           '<div class="panel-row">'+button('chart',this.room?'Wreck log':'Back to chart',this.room?'log':'map')+
           button('download','Save image','download','primary')+'</div>'+
-          (this.nearChosen()?'<div class="minor-row">'+button('retake','Replace with current view','camera')+'</div>':'')+
-          (a.photographs.limited?'<p class="small">Photo storage is full or unavailable. New images last until this page is closed.</p>':'')
+          (this.nearChosen()?'<div class="minor-row">'+button('retake','Replace with current view','camera')+'</div>':'')
         this.placePhoto(byId('print'))
         break
       }
-      case 'log':
-        this.content.innerHTML=this.header('Field log',survey.animals.size+' of '+(Object.keys(species).length-(survey.complete?0:1))+' species recorded')+
+      case 'portfolio':case 'print':{
+        const reef=this.page==='portfolio'
+        const back=reef?button('research','Back to research','log'):button('album','Back to album','camera')
+        const print=reef?fieldPrint:divePrint
+        this.content.innerHTML=(reef?this.header('Field print',survey.research.rank):this.header('Dive print','Blackwater collection'))+
+          '<canvas id="plate" role="img" aria-label="Three '+(reef?'research':'blackwater')+' portraits with depth and star ratings"></canvas>'+
+          '<div class="panel-row">'+back+button('download','Save print','download','primary')+'</div>'
+        const plate=byId<HTMLCanvasElement>('plate')
+        const download=this.content.querySelector<HTMLButtonElement>('[data-id=download]')!
+        download.disabled=true
+        void print(plate,survey,a.photographs).then(()=>{download.disabled=false},()=>{
+          const error=document.createElement('p')
+          error.textContent=reef?'Could not open the set. Check the three research photos and repeat any study with a missing image.':
+            'Could not open the set. Check the three images in the album and retake any missing portraits.'
+          plate.replaceWith(error)
+        })
+        break
+      }
+      case 'research':this.researchPanel();break
+      case 'album':{
+        const available=names.filter(id=>(id!=='aster'||survey.complete)&&(id!=='veil'||survey.portraits.has('veil')))
+        const photos=a.photographs
+        const count=specimens.filter(id=>survey.portraits.has(id)&&photos.get(portraitKey(id))).length
+        this.content.innerHTML=this.header('Wildlife album',survey.portraits.size+' / '+available.length+' portraits')+
+          '<div class="album-body"><div class="sheet">'+available.map(id=>{
+            const shot=survey.portraits.get(id)
+            const src=shot&&photos.get(portraitKey(id))
+            const known=shot||survey.animals.has(id as Species)||'depth' in subjects[id]
+            return '<button class="tile" data-id="subject-'+id+'" aria-label="'+(known?subjects[id].name:'Unknown '+two(available.indexOf(id)+1))+'">'+
+              (src?'<img alt="" src="'+src+'">':illustration(id))+
+              (shot?'<span>'+stars(shot.stars)+'</span>':'')+'</button>'
+          }).join('')+'</div><div id="subject-detail"></div></div>'+
+          '<div class="survey-status"><span>'+(survey.prism?'Prism hull unlocked · Choose it in Pause':survey.perfect+' / '+PRISM_GOAL+' three-star portraits to unlock Prism')+'</span>'+
+          (count===specimens.length?button('print','Dive print','expand'):'<span>'+count+' / 3 blackwater photos for a dive print</span>')+'</div>'+
+          '<div class="panel-row">'+button('log','Field log','log')+button('research','Research','route')+button('lens','Open camera','camera','primary')+'</div>'
+        this.albumDetail()
+        break
+      }
+      case 'log':{
+        const r=survey.research, featured=r.active??r.encounter??studyIds.find(id=>r.evidence[id])??'wheel'
+        this.content.innerHTML='<div class="log-heading">'+this.header('Field log',survey.animals.size+' of '+(Object.keys(species).length-(survey.complete?0:1))+' species recorded')+
+          button('research',emblem(featured,!!r.evidence[featured])+'Research')+'</div>'+
           '<div class="collection">'+Object.entries(species).filter(([id])=>id!=='aster'||survey.complete).map(([id,item])=>{
             const known=survey.animals.has(id as Species)
             return '<button class="tile '+(known?'recorded':'')+'" data-id="animal-'+id+'">'+illustration(id as Species)+'<span>'+(known?item.name:'Unknown '+two(indexOf(id as Species)+1))+'</span></button>'
@@ -311,20 +437,111 @@ export class Panels {
           this.song()+
           '<div class="stats"><span>'+survey.found.size+' / '+sites.length+' sites</span><span>'+Math.round(this.pilot.travel)+' m traveled</span><span>'+this.pilot.deepest.toFixed(1)+' m deepest</span></div>'+
           '<div class="panel-row">'+button('map','Site notes','map')+
+          button('album','Album','camera')+
           (survey.rooms.size||survey.found.has(titanic.id)?button('wreck','Wreck log','depth'):'')+
           button('resume','Resume dive','play','primary')+'</div>'
         this.logDetail()
         break
+      }
     }
+  }
+
+  private tideTable() {
+    const tide=this.survey.tide, phase=this.phase, id=this.ground, p=this.pilot.position
+    const live=phase===tide.phase
+    const preview=live?tide:new Tide()
+    if(!live)preview.choose(phase,p)
+    const names={shoal:'Silver sprat',turtle:'Jade turtles',jelly:'Moonbells'}
+    const notes={
+      shoal:{low:'The school rests beyond Coral Arch.',flood:'The school packs tightly beneath Coral Arch.',high:'Sprat rise into the sunlit channel.',ebb:'The silver school turns back out to sea.'},
+      turtle:{low:'The turtles feed at the west edge of the grove.',flood:'Follow the grazers along the south side of the kelp.',high:'The grazers spread out in the eastern kelp.',ebb:'Look along the northern kelp line as the water draws out.'},
+      jelly:{low:'Look for a loose cloud northwest of the drift.',flood:'The bells gather on the east side of the drift.',high:'Moonbells fan out over the shallower shelf.',ebb:'Watch the western stream of glowing bells at night.'}
+    }
+    this.content.innerHTML='<div class="forecast-header"><div>'+this.header('Tide table','Dive planner')+'</div>'+
+      '<div><strong>'+phaseNames[tide.phase]+' · '+currentReading(tide.water)+'</strong><br>'+phaseNames[tide.next]+' in '+tide.remaining+' s</div></div>'+
+      tidePlot(tide.position,phases.indexOf(phase))+
+      '<div class="phases">'+phases.map(s=>{
+        const total=grounds.filter(g=>tide.log.has(tideKey(s,g))).length
+        return '<button data-id="phase-'+s+'" aria-pressed="'+(s===phase)+'">'+phaseNames[s]+
+          (total===grounds.length?icon('check'):total?'<small>'+total+'/3</small>':'')+'</button>'
+      }).join('')+'</div>'+
+      '<div class="tide-body"><canvas id="tide-chart" role="img" aria-label="'+phaseNames[phase]+' currents and course to '+names[id]+'"></canvas>'+
+      '<section><div class="ground-title"><strong>Feeding grounds</strong><span>'+icon(tide.complete?'check':'lock')+
+      ' Neap hull · '+tide.log.size+' / '+patterns.length+'</span></div>'+
+      grounds.map((g,i)=>{
+        const point=preview.grounds[g], recorded=tide.log.has(tideKey(phase,g))
+        return '<button class="ground" data-id="ground-'+g+'" aria-pressed="'+(g===id)+'">'+
+          '<b>'+(i+1)+'</b>'+illustration(g)+'<span>'+names[g]+'<small>'+Math.round(p.distanceTo(point))+' m away · '+Math.round(-point.y)+' m deep</small></span>'+
+          (recorded?'<em>'+icon('check')+' Logged</em>':'')+'</button>'
+      }).join('')+'</section></div>'+
+      '<p class="tide-hint"><strong>'+phaseNames[phase]+' · '+currentReading(preview.sample(preview.grounds[id],p.clone()))+'</strong> '+notes[id][phase]+
+      (tide.complete?' All tides logged. Choose Neap in the pause menu.':' Ping within '+feedingRange+' m to log this tide.')+'</p>'+
+      '<div class="trim"><button data-id="glide" aria-pressed="'+tide.glide+'"><i></i>Free drift</button>'+
+      '<span>'+(tide.glide?'Ride the current at idle. The camera holds position.':'Kestrel holds position when you release thrust.')+'</span></div>'+
+      '<div class="panel-row">'+(live?button('resume','Resume dive','play'):button('wait-tide','Wait for '+phaseNames[phase].toLowerCase(),'tides'))+
+      (p.y<=-100?button('home','Return to reef','up','primary'):button('track-ground',live?'Track '+names[id].toLowerCase():'Wait & track','route','primary'))+'</div>'
+    paintChart(byId<HTMLCanvasElement>('tide-chart'),this.pilot,preview.grounds[id],this.survey,undefined,preview)
+  }
+
+  private researchPanel() {
+    const r=this.survey.research, id=this.study, data=studies[id]
+    const active=r.active===id, stage=r.steps[id], complete=stage===3
+    const shot=r.evidence[id], photos=this.actions.photographs, key=evidenceKey(id)
+    const src=shot&&photos.get(key)
+    const printable=studyIds.every(s=>r.evidence[s]&&photos.get(evidenceKey(s)))
+    const point=id==='passage'?migration.getPointAt(complete?0:r.travel):data.origin
+    const distance=Math.round(this.pilot.position.distanceTo(point))
+    const location=distance+' m away · '+Math.round(-point.y)+' m deep'
+    const action=complete?'Repeat study':stage?'Resume study':'Start study'
+    this.content.innerHTML=this.header('Reef research',r.rank+' · '+r.total+' / 3 badges')+
+      '<div class="studies">'+studyIds.map(s=>'<button data-id="study-'+s+'" aria-pressed="'+(s===id)+'">'+
+        emblem(s,!!r.evidence[s])+'<span>'+studies[s].name+'<small>'+
+        (s===r.active?'Tracking':r.steps[s]===3?'Complete':r.steps[s]+' / 3')+'</small></span></button>').join('')+'</div>'+
+      '<div class="brief"><figure>'+(complete && src?
+        '<img src="'+src+'" alt="Your photograph of '+data.animal+'"><figcaption>'+stars(shot.stars)+' &nbsp; '+shot.depth+' m</figcaption>':
+        '<canvas id="habitat" aria-label="Dive chart showing '+data.place+'"></canvas><figcaption>'+location+'</figcaption>')+'</figure>'+
+      '<section><div class="overline">'+data.place+'</div><h2>'+data.name+'</h2>'+
+      '<p>'+(complete?data.note:data.brief)+'</p><ol>'+data.steps.map((text,i)=>
+        '<li class="'+(stage>i?'done':stage===i?'current':'')+'"><b>'+(stage>i?icon('check'):i+1)+'</b>'+text+'</li>'
+      ).join('')+'</ol>'+
+      (shot&&(!src||photos.isTemporary(key))?'<p class="photo-notice">'+(src?'Photo available this session only.':'Image unavailable. Repeat the study to take another.')+'</p>':'')+
+      '</section></div>'+
+      (!complete&&shot?'<aside class="past-study">'+(src?'<img src="'+src+'" alt="Previous observation">':'')+
+        '<p>'+data.note+'</p></aside>':'')+
+      (printable?button('portfolio','Reef naturalist · Field print','expand'):'')+
+      '<div class="panel-row">'+button('log','Field log','log')+
+      (src?button('download','Save photo','download'):'')+
+      (active?button('suspend','Pause study')+button('resume','Continue','play','primary'):button('begin',action,'route','primary'))+'</div>'
+    if(!complete||!src)paintChart(byId<HTMLCanvasElement>('habitat'),this.pilot,point,this.survey,id)
+  }
+
+  private albumDetail() {
+    const id=this.subject, data=subjects[id], a=this.actions
+    const shot=this.survey.portraits.get(id), key=portraitKey(id), photo=shot&&a.photographs.get(key)
+    const known=shot||this.survey.animals.has(id as Species)||'depth' in data
+    const nearby=a.canFocus(id)
+    for(const item of this.content.querySelectorAll('.sheet button'))
+      item.setAttribute('aria-pressed',String(item.getAttribute('data-id')==='subject-'+id))
+    const note=shot?data.note:'depth' in data?'Ride the cable to '+data.depth+' m and look north. '+data.tip+' for a three-star portrait.':
+      'Approach the signal, then open the camera. Center the animal and hold still for three stars.'
+    byId('subject-detail').innerHTML='<div class="overline">'+(shot?stars(shot.stars)+' · '+shot.depth+' m':'depth' in data?'Blackwater · '+data.depth+' m':'Reef wildlife')+'</div>'+
+      '<h2>'+(known?data.name:'Unidentified contact')+'</h2>'+
+      (photo?'<img alt="Your portrait of '+data.name+'" src="'+photo+'">':'')+
+      (shot&&!photo?'<p class="photo-notice">Image unavailable. Match this score to replace it.</p>':
+        photo&&a.photographs.isTemporary(key)?'<p class="photo-notice">This image lasts for this session only.</p>':'')+
+      '<p>'+note+'</p><div class="panel-row">'+
+      (nearby?button('focus','Frame subject','camera'):id==='veil'?button('ray-study','Veil ray study','route'):
+        'depth' in data?button('photo-dive','Start photo dive','depth'):button('seek','Track signal','route'))+
+      (photo?button('download','<span class="sr">Save image</span>','download','compact'):'')+'</div>'
   }
 
   private paintOptions() {
     const color=(hex:number)=>'#'+hex.toString(16).padStart(6,'0')
     return '<div class="paints" role="group" aria-label="Hull finish"><span>Hull<span>'+this.sub.finish.name+'</span></span>'+
       finishes.map(f=>{
-        const locked=f.id==='aster'&&!this.survey.animals.has('aster') || f.id==='liner'&&!this.survey.wreckComplete
+        const locked=finishGoal(f.id,this.survey)
         const selected=f===this.sub.finish
-        const title=locked?(f.id==='liner'?'Map all five Titanic rooms to unlock Liner':'Follow the final call to unlock this finish'):f.name
+        const title=locked??f.name
         return '<button data-id="paint-'+f.id+'" aria-label="'+title+'" title="'+title+'"'+
           ' aria-pressed="'+selected+'"'+(locked?' disabled':'')+' style="--hull:'+color(f.body)+';--pod:'+color(f.pods)+'">'+
           (locked?icon('lock'):selected?icon('check'):'')+'</button>'
@@ -344,10 +561,23 @@ export class Panels {
   }
 
   private get photoSite() { return this.room??sites[this.chosen] }
+  private get photoRange() { return this.room?ROOM_RANGE:SITE_RANGE }
   private nearChosen() {
     const site=this.photoSite
     return (this.room?this.survey.rooms:this.survey.found).has(site.id)&&
-      site.position.distanceTo(this.pilot.position)<=(this.room?ROOM_RANGE:SITE_RANGE)
+      site.position.distanceTo(this.pilot.position)<=this.photoRange
+  }
+  private photoNotice() {
+    const photos=this.actions.photographs, id=this.photoSite.id
+    let message
+    if(!photos.get(id)) {
+      message='No photo available.'
+      if(!this.nearChosen())message+=' Return within '+this.photoRange+' m to log a new view.'
+    } else if(photos.isTemporary(id)) {
+      message=this.page==='picture'?'Photo storage is full or unavailable. This image lasts for this session only.':
+        'Photo available this session only. Open it to save a copy.'
+    } else return ''
+    return '<p class="photo-notice">'+message+'</p>'
   }
   private photoButton() {
     if(this.actions.photographs.get(this.photoSite.id))
@@ -370,7 +600,8 @@ export class Panels {
       b.setAttribute('aria-pressed',String(wreckRooms[i]===room))
     byId('room-detail').innerHTML=(known?this.photoButton():'')+
       '<div><div class="overline">'+(known?'Recorded':'Uncharted')+' · 3,809 m</div>'+
-      '<h2>'+room.name+'</h2><p>'+(known?room.note:room.hint)+'</p></div>'
+      '<h2>'+room.name+'</h2>'+(known?this.photoNotice():'')+
+      '<p>'+(known?room.note:roomHint(this.pilot.position,room))+'</p></div>'
     if(byId('proof'))this.placePhoto(byId('proof'))
   }
   private chartDetail() {
@@ -390,7 +621,7 @@ export class Panels {
     }
     byId('chart-detail').innerHTML='<div class="overline">'+two(this.chosen+1)+' &nbsp; '+site.region+'</div>'+
       '<h2>'+site.name+'</h2>'+
-      (known?this.photoButton():'')+
+      (known?this.photoButton()+this.photoNotice():'')+
       '<div class="coords">'+(next?destination.name+'<br>':'')+Math.round(dist)+' m away · '+angle+'° · '+(-p.y).toFixed(0)+' m deep</div>'+
       (known?'<em>'+icon('check')+' Surveyed</em>':'')+'<p>'+(signal?'A ninth voice is circling above the rings. Follow the moving marker and ping within '+SPECIES_RANGE+' m to identify it.':known?site.note:site.hint)+'</p>'+
       (site===titanic?button('wreck','Wreck log · '+this.survey.rooms.size+' / '+wreckRooms.length,'log'):'')

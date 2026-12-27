@@ -72,21 +72,22 @@ await play(async ({page,snap})=>{
   for(const [width,height] of [[320,568],[568,320],[390,844],[844,390],[768,1024]]) {
     await page.setViewportSize({width,height})
     await wait(()=>Math.abs(window.expedition.sea.camera.aspect-innerWidth/innerHeight)<1e-4)
-    for(const panel of ['hud','map','log','pause','wreck']) {
+    for(const panel of ['hud','map','log','pause','tides','wreck']) {
       if(panel==='wreck') {
         await tap('.tools [data-action=map]')
         await page.getByRole('button',{name:'RMS Titanic'}).tap()
         await tap('[data-id=teleport]')
         await page.getByText('Scan RMS Titanic').waitFor()
         await tap('.tools [data-action=map]')
-      } else if(panel!=='hud') await tap('.tools [data-action='+panel+']')
+      } else if(panel==='tides') await tap('#tide')
+      else if(panel!=='hud') await tap('.tools [data-action='+panel+']')
       await snap(dir+'/'+width+'-'+panel)
       const failures=await page.evaluate(panel=>{
         const area=document.getElementById(panel==='hud'?'hud':'panel')
         const issues=[]
         if(area.scrollWidth>area.clientWidth+1) issues.push('horizontal overflow')
-        const items=panel==='hud'?['.branding','.tools','.telemetry','#sonar','#stick','#compass','.touch button']:
-          ['.close','.pin','.entry-title button','.paints button','.switches button']
+        const items=panel==='hud'?['.branding','.tools','.telemetry','#sonar','#stick','#compass','#tide','.touch button']:
+          ['.close','.pin','.entry-title button','.paints button','.switches button','.phases button','.ground','.trim button']
         const visible=[...area.querySelectorAll(items.join(','))].filter(e=>e.getClientRects().length)
         for(const [i,a] of visible.entries()) {
           const r=a.getBoundingClientRect()
@@ -107,5 +108,89 @@ await play(async ({page,snap})=>{
       }
     }
   }
-  console.log('Touch and responsive layout checks passed in '+dir)
+  await page.evaluate(()=>{
+    const {pilot,survey}=window.expedition
+    pilot.home()
+    pilot.position.set(-89,-1480,-151)
+    survey.target='titanic'
+  })
+  await page.waitForSelector('#prompt [data-action=lens]:visible')
+  for(const [width,height] of [[320,568],[430,650],[390,844]]) {
+    await page.setViewportSize({width,height})
+    await snap(dir+'/'+width+'-stop')
+    assert.ok(await page.evaluate(()=>{
+      const buttons=[...document.querySelectorAll('#prompt button:not([hidden])')]
+      const instruments=document.querySelectorAll('#stick,.touch button,#target,#range,#sonar,.telemetry')
+      return buttons.length===2 && buttons.every(button=>{
+        const r=button.getBoundingClientRect()
+        return [...instruments].every(el=>{
+          const s=el.getBoundingClientRect()
+          return r.bottom<=s.top||r.top>=s.bottom||r.right<=s.left||r.left>=s.right
+        })
+      })
+    }),'photo stop actions must clear the instruments at '+width)
+  }
+  await tap('#prompt [data-action=lens]')
+  await tap('.shutter [data-action=align]')
+  await wait(()=>document.getElementById('rating').textContent==='★★☆')
+  for(const [width,height] of [[320,568],[568,320],[390,844]]) {
+    await page.setViewportSize({width,height})
+    await snap(dir+'/'+width+'-finder')
+    assert.ok(await page.evaluate(()=>{
+      const buttons=[...document.querySelectorAll('.shutter button,#response')]
+      return buttons.every(button=>{
+        const box=button.getBoundingClientRect()
+        return box.x>=0&&box.right<=innerWidth&&box.y>=0&&box.bottom<=innerHeight&&
+          button.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))
+      })
+    }),'camera buttons must be tappable at '+width)
+  }
+  await tap('#response')
+  await wait(()=>document.getElementById('rating').textContent==='★★★')
+  await tap('.shutter [data-action=sonar]')
+  await tap('.shutter [data-action=album]')
+  await page.locator('#subject-detail img').evaluate(img=>img.decode())
+  await snap(dir+'/album')
+  assert.ok(await page.evaluate(()=>document.getElementById('panel').scrollWidth<=document.getElementById('panel').clientWidth+1))
+  await tap('.close')
+  await tap('.shutter [data-action=lens]')
+  await wait(()=>!window.expedition.sub.lens)
+  await tap('.tools [data-action=pause]')
+  await tap('[data-id=home]')
+  await tap('.tools [data-action=log]')
+  await tap('[data-id=research]')
+  await snap(dir+'/brief')
+  await tap('[data-id=begin]')
+  await tap('#study-cue[data-action=ping]')
+  await tap('#study-cue[data-action=lens]')
+  await tap('.shutter [data-action=align]')
+  await page.waitForSelector('#study.ready')
+  await snap(dir+'/silver-wheel')
+  await tap('#study-cue[data-action=sonar]')
+  await wait(()=>window.expedition.survey.research.steps.wheel===3)
+  await tap('.shutter [data-action=album]')
+  await tap('[data-id=research]')
+  await page.locator('.brief img').evaluate(image=>image.decode())
+  assert.match(await page.locator('[data-id=study-wheel]').innerText(),/Complete/i)
+  await snap(dir+'/research')
+  await tap('.close')
+  await tap('.shutter [data-action=lens]')
+  await page.setViewportSize({width:320,height:568})
+  await tap('#tide')
+  const live=await page.evaluate(()=>window.expedition.tide.phase)
+  const next=live==='ebb'?'flood':'ebb'
+  await tap('[data-id=phase-'+next+']')
+  await tap('[data-id=ground-turtle]')
+  assert.equal(await page.locator('.phases [aria-pressed=true]').getAttribute('data-id'),'phase-'+next)
+  assert.equal(await page.locator('.ground[aria-pressed=true]').getAttribute('data-id'),'ground-turtle')
+  assert.equal(await page.evaluate(()=>window.expedition.tide.phase),live)
+  await snap(dir+'/320-preview')
+  await tap('[data-id=track-ground]')
+  await wait(()=>!document.getElementById('panel').open)
+  assert.deepEqual(await page.evaluate(()=>{
+    const {phase,course}=window.expedition.tide
+    return [phase,course]
+  }),[next,'turtle'])
+  await page.waitForFunction(phase=>document.querySelector('#tide b').textContent.toLowerCase()===phase,next,{timeout:12000})
+  console.log('Touch, tide planning, Silver wheel study and responsive layout checks passed in '+dir)
 },{width:390,height:844,touch:true})

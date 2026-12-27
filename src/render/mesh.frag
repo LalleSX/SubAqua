@@ -2,6 +2,7 @@ uniform vec3 base;
 uniform float emission;
 uniform float gloss;
 uniform sampler2D decal;
+uniform vec4 lensTarget;
 varying vec3 worldPos;
 varying vec3 vNormal;
 varying vec3 vColor;
@@ -45,6 +46,15 @@ void main(){
     float gap=length(p-cameraPosition-arm*t);
     float thickness=mix(.92,2.13,t);
     float coverage=smoothstep(thickness*.74,thickness*1.36,gap)*smoothstep(.85,2.05,d);
+    // In the viewfinder, part the foreground fronds up to the subject.
+    // Keep the foliage behind it and around the edge of the frame.
+    if(lensTarget.w>0.) {
+      vec3 line=lensTarget.xyz-cameraPosition;
+      float along=clamp(dot(p-cameraPosition,line)/max(.01,dot(line,line)),0.,1.);
+      float offset=length(p-cameraPosition-line*along);
+      float span=mix(.85,lensTarget.w,along);
+      coverage*=smoothstep(.83*span,1.35*span,offset);
+    }
     if(coverage<fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;
   #endif
   float high = shallow(p.y);

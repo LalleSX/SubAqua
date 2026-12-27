@@ -12,6 +12,8 @@ export const PING_SPEED = 38
 
 // The long axis of the trench follows the wreck north from the descent line.
 export const trench = { x:-89, z:-151, length:192, lip:135, depth:3815, rim:42, base:31, bank:54 }
+export const drift={top:2050,bottom:2750}
+export const inDrift=(y:number,z:number)=>-y>=drift.top&&-y<=drift.bottom&&Math.abs(z-trench.z+24)<40
 export function trenchDistance(x:number,z:number) {
   return Math.hypot(x-trench.x,z-clamp(z,trench.z-trench.length,trench.z))
 }
@@ -51,6 +53,7 @@ export function zone(x: number, z: number, y: number) {
     if(aft>14) return 'Titanic · Forward hold'
   }
   if (y < -3700) return 'Titanic Wreck Site'
+  if (inDrift(y,z)) return 'Siphonophore Drift'
   if (y < -1000) return 'Midnight Zone'
   if (y < -200) return 'Twilight Zone'
   if (trenchDistance(x,z)<trench.rim) return 'Titanic Descent'
@@ -102,7 +105,7 @@ export const songSites = [
 export const titanic = {
   id:'titanic', name:'RMS Titanic', position:new Vector3(trench.x, -trench.depth+15, trench.z),
   region:zone(trench.x,trench.z,-trench.depth),
-  hint:'Optional deep dive. Approach near the surface. When the depth scale appears, stop and hold Dive. Allow 13 minutes, or 6 with boost. Face north for the bow.',
+  hint:'Follow the marker to the cable. Ride it to three wildlife stops and the bow, or hold Dive to descend freely. Start a photo dive to join the cable now.',
   note:'The rail came into view first, then the anchors. Just behind the bow, an open cargo hatch leads into the hold. Beyond the staircase and boilers, the stern lies across a gap in the hull.'
 }
 export const sites = [...songSites,titanic]
@@ -120,7 +123,7 @@ export const species = {
   aster: { name: 'Aster whale', note: 'The missing voice. Every point of light along its back matches a note from the chart. As it passes overhead, the instrument in the rift sings back.' },
 }
 export type Species = keyof typeof species
-export type Sighting = { id: Species, position: Vector3 }
+export type Sighting = { id: Species, position: Vector3, feeding?:boolean }
 
 export function bearing(from: Vector3, to: Vector3) {
   return Math.atan2(to.x - from.x, from.z - to.z)

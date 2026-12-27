@@ -94,6 +94,7 @@ export class Ocean {
     viewRay: { value: new Matrix4() }, clipping: { value: new Vector2(this.camera.near, this.camera.far) },
     cameraAxis: { value: new Vector3() }, hull: { value: new Vector3() }, forward: { value: new Vector3(0,0,-1) },
     rightWing: { value: new Vector3(1,0,0) }, lamps: { value: 1 }, pulse: { value: new Vector3() },
+    lensTarget: { value: new Vector4(0,0,0,0) },
     radius: { value: -1 }, chorus: { value: 0 }, night: { value: 0 },
     pools: { value: [new Vector4(),new Vector4()] }, lights: { value: [new Color(),new Color()] },
     waterTint: { value: new Vector4() }

@@ -1,4 +1,5 @@
 uniform float time;
+uniform float emission;
 uniform vec3 hull;
 varying vec3 worldPos;
 varying vec3 vNormal;

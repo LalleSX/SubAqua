@@ -48,6 +48,7 @@
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3.5v17l14-8.5Z" fill="currentColor"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
     <symbol id="i-route" viewBox="0 0 24 24"><path d="m12 2 9 20-9-5-9 5Z"/></symbol>
+    <symbol id="i-tides" viewBox="0 0 24 24"><path d="M2 8q2.5 2.5 5 0t5 0 5 0 5 0M2 13q2.5 2.5 5 0t5 0 5 0 5 0M2 18q2.5 2.5 5 0t5 0 5 0 5 0"/></symbol>
     <symbol id="i-helm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18m-9 9v-9M9 8h6"/></symbol>
     <symbol id="i-light" viewBox="0 0 24 24"><path d="M13 5v14C2 19 2 5 13 5Zm4 2h5m-5 5h5m-5 5h5"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
@@ -60,9 +61,13 @@
       <header class="branding">
         <h1><svg aria-hidden="true"><use href="#i-mark"/></svg>SUBAQUA</h1>
         <div class="region"><svg aria-hidden="true"><use id="period" href="#i-pin"/></svg><span id="region">Sunlit Reef</span></div>
+        <button id="tide" data-action="tides" aria-label="Open tide table" title="Tide table · Y">
+          <svg aria-hidden="true"><use href="#i-tides"/></svg><b></b><span></span><i hidden>Drift</i>
+        </button>
       </header>
       <canvas id="compass" width="784" height="112" role="img" aria-label="Heading north"></canvas>
       <nav class="tools" aria-label="Dive tools">
+        <button data-action="lens" aria-label="Wildlife camera" data-tip="Wildlife camera · T" aria-pressed="false"><svg aria-hidden="true"><use href="#i-camera"/></svg></button>
         <button data-action="map" aria-label="Dive chart" data-tip="Chart · M"><svg aria-hidden="true"><use href="#i-map"/></svg></button>
         <button data-action="log" aria-label="Field log" data-tip="Field log · J"><svg aria-hidden="true"><use href="#i-log"/></svg><i hidden id="new"></i></button>
         <button data-action="sound" aria-label="Sound" aria-pressed="true" data-tip="Sound · V"><svg aria-hidden="true"><use id="speaker" href="#i-sound"/></svg></button>
@@ -78,8 +83,27 @@
       <div id="prompt" hidden>
         <button data-action="sonar"><kbd class="keys">F</kbd><kbd class="pad">A</kbd><span>Scan site</span></button>
         <button data-action="align" hidden><kbd class="keys">G</kbd><kbd class="pad">LB</kbd><span>Observe</span></button>
+        <button data-action="lens" hidden><kbd class="keys">T</kbd><kbd class="pad">R3</kbd><span>Camera</span></button>
+      </div>
+      <div id="finder" hidden>
+        <div class="brackets"><i></i><i></i><i></i><i></i></div>
+        <div class="exposure">
+          <div class="subject"><strong id="species"></strong><span id="rating"></span></div>
+          <div id="advice"><span></span><button hidden id="response" data-action="ping"><kbd class="keys"></kbd><kbd class="pad"></kbd><span></span></button></div>
+          <div class="shutter">
+            <button data-action="align"><kbd class="keys">G</kbd><kbd class="pad">LB</kbd><span id="focus">Find subject</span></button>
+            <button data-action="sonar"><kbd class="keys">F</kbd><kbd class="pad">A</kbd>Capture</button>
+            <button data-action="album"><kbd class="keys">J</kbd><kbd class="pad">→</kbd>Album</button>
+            <button data-action="lens"><kbd class="keys">T</kbd><kbd class="pad">R3</kbd>Exit</button>
+          </div>
+        </div>
       </div>
       <div id="reticle" hidden></div>
+      <div id="study" hidden>
+        <button data-action="research" aria-label="Open research brief"><span id="study-patch"></span><span id="study-title"></span></button>
+        <button id="study-cue" data-action="research"><kbd class="keys"></kbd><kbd class="pad"></kbd><span></span></button>
+        <i></i>
+      </div>
       <aside class="telemetry" aria-label="Instruments">
         <div><span class="meter-name"><svg aria-hidden="true"><use href="#i-depth"/></svg>Depth</span><strong id="depth">16.0</strong><span class="unit">m</span></div>
         <div><span class="meter-name"><svg aria-hidden="true"><use href="#i-speed"/></svg>Speed</span><strong id="speed">0.0</strong><span class="unit">m/s</span></div>

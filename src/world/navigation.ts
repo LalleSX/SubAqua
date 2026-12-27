@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
-import { CENTER_Z, RADIUS, START, bearing, inChart, seabed, trench, trenchDistance } from './chart.ts'
+import { CENTER_Z, RADIUS, START, bearing, inChart, seabed, titanic, trench, trenchDistance } from './chart.ts'
 import { clamp, damp, mix, wrapAngle } from './math.ts'
+import { stops } from './portraits.ts'
 
 type Box = { center: Vector3, half: Vector3, rotation: Quaternion, inverse: Quaternion }
 type Obstacle = { x: number, y: number, z: number, rx: number, ry: number, rz: number, box?: Box }
@@ -152,10 +153,25 @@ export class Pilot {
   private incoming = new Vector3()
   private alignment?: Vector3
   private alignTime=0
+  cableStop?:number
+  get nextStop() { return stops.find(depth=>depth>5-this.position.y)??-titanic.position.y }
+  ride() {
+    const p=this.position
+    if(Math.hypot(p.x-trench.x,p.z-trench.z)>6 || p.y<=titanic.position.y+60)return
+    this.face()
+    this.cableStop=this.nextStop
+    this.velocity.set(0,0,0)
+  }
+  releaseLine() {
+    if(!this.cableStop)return
+    this.cableStop=undefined
+    this.velocity.set(0,0,0)
+  }
   get speed() { return this.velocity.length() }
   get atEdge() { return this.position.y>=-trench.lip && !inChart(this.position.x,this.position.z,6) }
 
   aim(dx: number, dy: number) {
+    if(dx||dy)this.releaseLine()
     this.alignment=undefined
     this.heading = wrapAngle(this.heading + dx)
     this.pitch = clamp(this.pitch + dy, -1.16, 1.16)
@@ -183,23 +199,48 @@ export class Pilot {
     if(this.alignTime>=2.6)this.face()
   }
   home() {
+    this.releaseLine()
     this.face()
     this.position.copy(START)
     this.velocity.set(0, 0, 0)
     this.heading = this.pitch = this.bank = this.turn = this.drive = this.peek = this.obstructed = 0
   }
-  step(input: HelmInput, dt: number, floor: Bathymetry) {
+  step(input: HelmInput, dt: number, floor: Bathymetry, current?:Vector3, glide=false) {
+    if(input.thrust||input.heave||input.steer||input.tilt)this.releaseLine()
     this.turn = damp(this.turn, input.steer, 7.8, dt)
-    if(this.alignment&&!input.steer&&!input.tilt)this.align(this.alignment,dt)
+    if(this.cableStop) {
+      this.heading=damp(wrapAngle(this.heading),0,2,dt)
+      this.pitch=damp(this.pitch,0,2,dt)
+    } else if(this.alignment&&!input.steer&&!input.tilt)this.align(this.alignment,dt)
     else this.aim(this.turn * 1.36 * dt, input.tilt * dt)
     const power = input.thrust * (input.boost ? 15 : 7.5) * (input.thrust < 0 ? .66 : 1)
     const horizontal = power * Math.cos(this.pitch)
-    this.target.set(Math.sin(this.heading) * horizontal, Math.sin(this.pitch) * power +
-      input.heave * (input.boost ? 10 : 5), -Math.cos(this.heading) * horizontal).clampLength(0, input.boost ? 15 : 8.5)
+    const sin=Math.sin(this.heading), cos=Math.cos(this.heading)
+    this.target.set(sin * horizontal, Math.sin(this.pitch) * power +
+      input.heave * (input.boost ? 10 : 5), -cos * horizontal).clampLength(0, input.boost ? 15 : 8.5)
+    if(this.cableStop) {
+      const gap=this.position.y+this.cableStop
+      this.target.set(trench.x-this.position.x,-Math.min(48,gap*1.35),trench.z-this.position.z)
+    } else if(current) {
+      // The side thrusters counter most of the crossflow on a long bearing.
+      // Leave more head/tail current along the keel, and trim both at idle.
+      if(glide)this.target.add(current)
+      else {
+        const thrust=Math.abs(input.thrust)
+        const cross=(current.x*cos+current.z*sin)*.46*thrust
+        this.target.addScaledVector(current,.64*thrust)
+        this.target.x-=cos*cross
+        this.target.z-=sin*cross
+      }
+    }
     this.velocity.lerp(this.target, 1 - Math.exp(-dt * (this.target.lengthSq() > .001 ? 3 : 4.1)))
     this.bank = damp(this.bank, -this.turn * (.09 + .13 * clamp(this.speed / 8)), 4.2, dt)
     this.drive = damp(this.drive, power / 7.5, 3.8, dt)
     this.position.addScaledVector(this.velocity, dt)
+    if(this.cableStop && this.position.y+this.cableStop<.05) {
+      this.position.y=-this.cableStop
+      this.releaseLine()
+    }
     this.incoming.copy(this.velocity)
     floor.resolve(this.position, this.velocity)
     const atSurface=this.position.y===surfaceLimit

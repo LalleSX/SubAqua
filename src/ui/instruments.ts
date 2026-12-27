@@ -1,17 +1,21 @@
 import { Vector3, type PerspectiveCamera } from 'three'
-import { bearing, type Sighting, sites, songSites, titanic, zone, OBSERVE_RANGE, PING_RANGE, PING_SPEED, SPECIES_RANGE, SITE_RANGE, species } from '../world/chart.ts'
-import { ROOM_RANGE, wreckRooms } from '../world/wreck.ts'
+import { bearing, inDrift, type Sighting, sites, songSites, titanic, zone, OBSERVE_RANGE, PING_RANGE, PING_SPEED, SPECIES_RANGE, SITE_RANGE, species } from '../world/chart.ts'
+import { ROOM_RANGE, roomHint, wreckCourse, wreckRooms } from '../world/wreck.ts'
 import { clamp, DEG, heading, smooth, TAU, wrapAngle } from '../world/math.ts'
 import type { Pilot } from '../world/navigation.ts'
 import type { Kestrel } from '../render/kestrel.ts'
-import type { Discovery, Survey } from '../survey.ts'
+import { RECHARGE, type Discovery, type Survey } from '../survey.ts'
 import { Echoes } from './echoes.ts'
 import { wreckPlan } from './bathymetry.ts'
+import { stars, stops, subjects, type Contact, type frameSubject } from '../world/portraits.ts'
+import { migration, studies, type Research } from '../world/research.ts'
+import { emblem } from './research-emblems.ts'
+import { currentReading, grounds, patterns, phaseNames } from '../world/tides.ts'
 import './hud.css'
 
 const aqua = '#70ffe8', gold = '#ffdb72'
 export const byId = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T
-function label(el:HTMLElement,value:string) {
+function label(el:Element,value:string) {
   if(el.textContent!==value) el.textContent=value
 }
 const directions = ['N','NE','E','SE','S','SW','W','NW']
@@ -54,7 +58,7 @@ function compass(ctx: CanvasRenderingContext2D, angle: number, target?: number) 
   }
 }
 
-function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:number,animals:Sighting[],t:number) {
+function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:number,animals:Sighting[],t:number,deep?:Contact) {
   const size=ctx.canvas.width
   const rad=size*.425
   ctx.setTransform(1,0,0,1,size/2,size/2)
@@ -115,7 +119,35 @@ function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:numbe
     circle(survey.radius*unit,aqua,4)
     ctx.restore()
   }
-  const tracked=survey.contact(pilot.position,animals)
+  const research=survey.research
+  const tide=survey.tide
+  const tracked=research.active||tide.course?undefined:survey.contact(pilot.position,animals)
+  if(!research.active&&pilot.position.y> -100)for(const id of grounds) {
+    const ground=tide.grounds[id]
+    const chosen=id===tide.course
+    const echoed=survey.expanded&&Math.min(PING_RANGE,survey.elapsed*PING_SPEED)>survey.origin.distanceTo(ground)
+    if(!chosen&&!echoed)continue
+    const [x,y]=plot(ground)
+    const scale=chosen?Math.min(1,(rad-20)/Math.max(1,Math.hypot(x,y))):1
+    ctx.save()
+    ctx.translate(x*scale,y*scale)
+    circle(16+Math.sin(4*t)*3,chosen?gold:aqua,3.8)
+    if(chosen) {ctx.fillStyle=gold;ctx.fillRect(-5,-5,10,10)}
+    ctx.restore()
+  }
+  if(research.active==='passage') {
+    ctx.beginPath()
+    for(let i=0;i<=24;i++) {
+      migration.getPointAt(i/24,projected)
+      const [x,y]=plot(projected)
+      ctx.lineTo(x,y)
+    }
+    ctx.strokeStyle='#ffdb7299'
+    ctx.lineWidth=3
+    ctx.setLineDash([6,7])
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
   for(const a of animals){
     const [x,y]=plot(a.position)
     if(a===tracked) {
@@ -127,11 +159,23 @@ function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:numbe
     ctx.fillStyle=a.id==='aster'?gold:survey.animals.has(a.id)?'#91ebe56b':echo?'#d3fffb':'#67ffe5ba'
     ctx.beginPath();ctx.arc(x,y,a.id==='aster'?8:echo?4.7:3.1,0,TAU);ctx.fill()
   }
+  if(deep) {
+    const [x,y]=plot(deep.position)
+    const pulse=survey.radius>deep.position.distanceTo(survey.origin)
+    const color=survey.portraits.has(deep.id)?aqua:gold
+    const scale=Math.max(1,33/Math.max(1,Math.hypot(x,y)))
+    ctx.save()
+    ctx.translate(x*scale,y*scale)
+    circle(pulse?12:9,color,3)
+    ctx.fillStyle=color
+    ctx.beginPath();ctx.arc(0,0,3,0,TAU);ctx.fill()
+    ctx.restore()
+  }
   for(const s of sites){
     const [x,y]=plot(s.position)
     const length=Math.hypot(x,y)
     const known=survey.found.has(s.id)
-    const active=!tracked&&survey.target===s.id&&!(s===titanic&&known&&!survey.wreckComplete&&pilot.position.y< -3740)
+    const active=!research.active&&!tide.course&&!tracked&&survey.target===s.id&&!(s===titanic&&known&&!survey.wreckComplete&&pilot.position.y< -3740)
     if(!active && pilot.position.distanceToSquared(s.position)>PING_RANGE**2) continue
     const f=Math.min(1,(rad-7)/Math.max(1,length))
     ctx.save()
@@ -145,7 +189,30 @@ function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:numbe
     }
     ctx.restore()
   }
+  if(research.active) {
+    const [x,y]=plot(research.origin)
+    const size=Math.hypot(x,y)
+    const scale=clamp(size,32,rad-16)/Math.max(size,1)
+    ctx.save()
+    ctx.translate(x*scale,y*scale)
+    circle(11+Math.sin(t*5)*2,gold,3)
+    ctx.fillStyle=gold
+    ctx.fillRect(-4,-4,8,8)
+    ctx.restore()
+  }
   ctx.restore()
+  if(tide.water.lengthSq()>.05**2) {
+    ctx.save()
+    ctx.rotate(Math.atan2(tide.water.x,-tide.water.z)-yaw)
+    ctx.strokeStyle=aqua
+    ctx.lineWidth=4
+    ctx.beginPath()
+    for(const y of [-32,-42]) {
+      ctx.moveTo(-9,y+6);ctx.lineTo(0,y);ctx.lineTo(9,y+6)
+    }
+    ctx.stroke()
+    ctx.restore()
+  }
   ctx.fillStyle='#f1ffff'
   ctx.beginPath();ctx.moveTo(0,-19);ctx.lineTo(13,13);ctx.lineTo(0,7);ctx.lineTo(-13,13);ctx.closePath();ctx.fill()
   if(survey.charge<1) {
@@ -169,6 +236,66 @@ export class Instruments {
   private prompt=byId('prompt')
   private range=byId('range')
   private target=byId('target')
+  private study=byId('study')
+  private cue=byId<HTMLButtonElement>('study-cue')
+  private tide=byId('tide')
+  private drift=this.tide.querySelector('i')!
+  constructor() {
+    for(const depth of stops) {
+      const tick=document.createElement('i')
+      tick.style.top=100*depth/-titanic.position.y+'%'
+      this.marker.prepend(tick)
+    }
+  }
+  research(r:Research,sub:Kestrel,night:boolean,charge:number) {
+    const id=r.active
+    if(!id) {
+      if(!this.study.hidden) {
+        this.study.hidden=true
+        this.root.classList.remove('studying')
+      }
+      return
+    }
+    if(this.study.hidden || this.study.dataset.id!==id) {
+      this.study.dataset.id=id
+      byId('study-patch').innerHTML=emblem(id,false)
+      this.study.hidden=false
+      this.root.classList.add('studying')
+    }
+    const cue=r.cue(sub.lens,night,sub.lights)
+    label(byId('study-title'),studies[id].name+' · '+(r.stage+1)+'/3')
+    const action=cue.action
+    const keys=cue.rise?['E','RT']:action==='ping'?(sub.lens?['X','L3']:['F','A']):action==='night'?['N','↓']:
+      action==='lights'?['L','X']:action==='lens'?['T','R3']:action==='align'?['G','LB']:action==='sonar'?['F','A']:[]
+    if(this.cue.dataset.action!==(action??'research'))this.cue.dataset.action=action??'research'
+    const charging=action==='ping' && charge<1
+    if(this.cue.disabled!==charging)this.cue.disabled=charging
+    label(this.cue.children[0]!,keys[0]??'')
+    label(this.cue.children[1]!,keys[1]??'')
+    label(this.cue.children[2]!,this.cue.disabled?'Sonar ready in '+Math.ceil((1-charge)*RECHARGE)+' s':cue.text)
+    this.study.classList.toggle('ready',!!cue.ready)
+    this.study.style.setProperty('--observed',Math.round(cue.fill*100)+'%')
+  }
+  finder(frame:ReturnType<typeof frameSubject>,focus:string,charge:number,waiting:boolean) {
+    byId('finder').classList.toggle('ready',!!frame?.score)
+    label(byId('species'),frame?subjects[frame.subject.id].name:'Wildlife camera')
+    label(byId('rating'),frame?stars(frame.score):'')
+    const response=byId<HTMLButtonElement>('response')
+    const cue=frame?.cue
+    response.hidden=!cue
+    if(cue) {
+      const ping=frame.subject.id==='squid'
+      response.disabled=ping && charge<1
+      response.dataset.action=ping?'ping':'lights'
+      label(response.querySelector('.keys')!,ping?'X':'L')
+      label(response.querySelector('.pad')!,ping?'L3':'X')
+      label(response.querySelector('span')!,response.disabled?'Charging · '+Math.ceil((1-charge)*RECHARGE)+' s':cue)
+    }
+    const tip=frame?.hint===cue&&cue?'':frame?.hint||'In focus'
+    label(byId('advice').querySelector('span')!,frame?Math.round(frame.range)+' m'+(tip?' · '+tip:''):
+      waiting?'Watching the drift for wing lights':'Aim at wildlife or find a subject nearby')
+    label(byId('focus'),focus)
+  }
   show(title:string,detail='',duration=3.1) {
     const heading=document.createElement('b')
     heading.textContent=title
@@ -192,31 +319,51 @@ export class Instruments {
     const tally=survey.phrases+' / '+songSites.length+' song sites'
     if(result.complete) this.show('The song is complete','A ninth voice is circling the Orrery. Follow the call.',7)
     else if(result.animals.includes('aster')) this.show('Aster whale recorded','Aster hull unlocked. Choose it in the pause menu.',6)
+    else if(result.feeding&&!site) {
+      const {ground,phase}=result.feeding
+      const count=survey.tide.log.size
+      this.show(species[ground].name+' · '+phaseNames[phase],survey.tide.complete?'Tide log complete · Neap hull unlocked':
+        'Tide table · '+count+' / '+patterns.length+' observations',4)
+    }
     else if(result.room) {
       if(survey.wreckComplete)this.show('Wreck survey complete','Liner hull unlocked. Choose it in the pause menu.',6)
-      else this.show(result.room.name+' recorded',survey.rooms.size+' / '+wreckRooms.length+' rooms · '+survey.nextRoom!.hint,6)
+      else this.show(result.room.name+' recorded',survey.rooms.size+' / '+wreckRooms.length+' rooms · '+roomHint(survey.origin,survey.nextRoom!),6)
     }
-    else if(site===titanic) this.show(site.name+' surveyed',survey.nextRoom?'Wreck survey · '+wreckRooms[0].hint:'See your photographs in the wreck log.',6)
+    else if(site===titanic) this.show(site.name+' surveyed',survey.nextRoom?'Wreck survey · '+wreckCourse(survey.origin,survey.nextRoom).hint:'See your photographs in the wreck log.',6)
     else if(site) {
       const face=document.documentElement.classList.contains('controller')?'LB':matchMedia('(pointer:coarse)').matches?'Tap the diamond':'G'
       const detail=survey.phrases===1 && survey.next && !survey.tracking?face+' to face '+survey.next.name:names.length?names.length+' new species':'Photo on chart'
-      this.show(site.name+' surveyed',tally+' · '+detail,5)
+      const log=result.feeding?survey.tide.complete?' · Neap hull unlocked':' · Tide log '+survey.tide.log.size+'/'+patterns.length:''
+      this.show(site.name+' surveyed',tally+' · '+detail+log,5)
     }
-    else if(names.length) this.show(names.length===1?'New species':names.length+' new species',names.length>2?'Added to your field log':names.join(' · '),4)
+    else if(survey.tide.course) {
+      const t=survey.tide, ground=survey.tide.course
+      const gap=Math.round(survey.origin.distanceTo(t.grounds[ground]))
+      this.show(species[ground].name+' · '+phaseNames[t.phase],gap+' m away · '+t.guidance(survey.origin)!.name)
+    }
+    else if(names.length) {
+      const key=document.documentElement.classList.contains('controller')?'R3':matchMedia('(pointer:coarse)').matches?'Tap the camera':'T'
+      this.show(names.length===1?'New species':names.length+' new species',
+        names.length>2?'Field log updated · '+key+' for wildlife portraits':names.join(' · '),4)
+    }
+    else if(inDrift(survey.origin.y,survey.origin.z))this.show('Siphonophore Drift','Each chain is a colony. Watch the light travel down its length.')
     else if(survey.trackingCall) this.show('Whale song','Follow the call and ping within '+SPECIES_RANGE+' m')
     else if(survey.tracking && survey.animals.has(survey.tracking))
       this.show(species[survey.tracking].name,'Stop within '+OBSERVE_RANGE+' m to observe')
     else if(survey.tracking) this.show('Wildlife signal','Follow the marker and ping within '+SPECIES_RANGE+' m')
-    else if(survey.next===titanic && survey.found.has(titanic.id) && survey.origin.y< -3740 && survey.nextRoom)
-      this.show(survey.nextRoom.name+' · Scan within '+ROOM_RANGE+' m',survey.nextRoom.hint,5)
+    else if(survey.next===titanic && survey.found.has(titanic.id) && survey.origin.y<= -3740 && survey.nextRoom) {
+      const room=survey.nextRoom, waypoint=wreckCourse(survey.origin,room)
+      if(waypoint===room)this.show(room.name+' · Scan within '+ROOM_RANGE+' m',roomHint(survey.origin,room),5)
+      else this.show(waypoint.name,waypoint.hint,5)
+    }
     else if(survey.next) this.show(survey.next.name,Math.round(survey.next.position.distanceTo(survey.origin))+' m away · Scan within '+SITE_RANGE+' m')
     else this.show('Sonar clear','No new contacts in scan range')
     if(names.length||site||result.room) byId('new').hidden=false
   }
 
-  update(pilot:Pilot,sub:Kestrel,survey:Survey,camera:PerspectiveCamera,animals:Sighting[],time:number,keys:Set<string>){
+  update(pilot:Pilot,sub:Kestrel,survey:Survey,camera:PerspectiveCamera,animals:Sighting[],time:number,keys:Set<string>,deep?:Contact){
     if(this.root.hidden)return
-    const p=pilot.position
+    const p=pilot.position, tide=survey.tide
     // HUD units differ from canvas pixels on high-resolution monitors.
     const w=this.root.clientWidth,h=this.root.clientHeight
     if(pilot.obstructed<.2) this.warned=false
@@ -227,15 +374,21 @@ export class Instruments {
     const {point:target,near,heard,descending,watch}=survey.guidance(p,animals)
     const yaw=sub.viewHeading
     this.marker.classList.toggle('descent',!!descending)
-    const inRange=!!((near||heard) && survey.charge===1)
-    this.prompt.hidden=!inRange&&!watch
+    this.marker.classList.toggle('feeding',!!tide.course)
+    const inRange=!!((near||heard||inDrift(p.y,p.z)) && survey.charge===1)
+    const wildlife=deep&&!pilot.cableStop
+    const ride=pilot.cableStop?'Stop cable':'Ride to '+pilot.nextStop+' m'
+    this.prompt.hidden=!inRange&&!watch&&!descending&&!wildlife
     this.prompt.children[0].toggleAttribute('hidden',!inRange)
-    this.prompt.children[1].toggleAttribute('hidden',!watch)
-    if(watch)label(this.prompt.children[1].querySelector('span')!,'Observe '+species[watch].name)
+    this.prompt.children[1].toggleAttribute('hidden',!watch&&!descending)
+    this.prompt.children[2].toggleAttribute('hidden',!wildlife)
+    if(descending||watch)label(this.prompt.children[1].querySelector('span')!,watch?'Observe '+species[watch].name:ride)
     const align=this.marker.querySelector('button')!
-    const action=watch?'Observe '+species[watch].name:'Face waypoint'
+    const action=descending?ride:watch?'Observe '+species[watch].name:'Face waypoint'
     if(align.ariaLabel!==action){align.ariaLabel=action;align.title=action+' · G'}
-    if(inRange) label(this.prompt.querySelector('span')!,heard?(target?.id==='aster'?'Identify the call':'Identify wildlife'):'Scan '+near!.name)
+    if(inRange) label(this.prompt.querySelector('span')!,heard?(target?.id==='aster'?'Identify the call':'Identify wildlife'):
+      near?.id==='feeding'?'Log '+phaseNames[survey.tide.phase].toLowerCase()+' · '+near.name:
+      near?'Scan '+near.name:pilot.cableStop?'Stop & ping':'Light the drift')
     if(!target) this.marker.hidden=true
     else if(descending) {
       // Beyond the camera's far plane the projected diamond would point
@@ -245,14 +398,18 @@ export class Instruments {
       this.marker.classList.toggle('visited',survey.found.has(titanic.id))
       this.marker.style.removeProperty('transform')
       this.marker.style.setProperty('--progress',100*p.y/titanic.position.y+'%')
-      label(this.target,titanic.name)
-      label(this.range,'Dive ↓ '+Math.round(p.y-titanic.position.y)+' m')
+      const next=pilot.cableStop??pilot.nextStop
+      label(this.target,deep?subjects[deep.id].name:next===-titanic.position.y?titanic.name:'Photo stop · '+next+' m')
+      const gap=deep?deep.position.y-p.y:0
+      const distance=deep&&Math.abs(gap)>5?(gap>0?'Rise ↑ ':'Dive ↓ ')+Math.round(Math.abs(gap))+' m':
+        deep?Math.round(deep.position.distanceTo(p))+' m away':'Dive ↓ '+Math.round(p.y+next)+' m'
+      label(this.range,distance)
     } else {
       projected.copy(target.position).project(camera)
       const range=p.distanceTo(target.position), dz=target.position.y-p.y
       const px=projected.x,py=-projected.y
       const rear=!Number.isFinite(px+py)||projected.z>1||projected.z< -1
-      const limit=Math.min(.86,1-68/w)
+      const limit=Math.min(.86,1-(tide.course?128:68)/w)
       const top=Math.max(-.67,2*(w<760&&h>590?150:86)/h-1)
       const off=rear || Math.abs(px)>limit || py<top || py>.65 || (Math.abs(px)>.62 && py>.43)
       // The ping can succeed while the site is still below the keel. Keep
@@ -279,8 +436,9 @@ export class Instruments {
         } else y-=lift*Math.max(0,y-Math.max(top,ceiling))
       }
       // Keep the new bearing legible while the previous scan is still on screen.
-      if(this.noticeUntil && y<0 && Math.abs(x)*w<this.toast.offsetWidth+120) {
-        const clearance=this.toast.offsetTop+this.toast.offsetHeight+(off?20:48)
+      const notice=this.noticeUntil?this.toast:survey.research.active?this.study:null
+      if(notice && y<0 && Math.abs(x)*w<notice.offsetWidth+120) {
+        const clearance=notice.offsetTop+notice.offsetHeight+(off?20:48)
         y=Math.max(y,Math.min(0,2*clearance/h-1))
       }
       this.marker.classList.toggle('off',off)
@@ -293,17 +451,32 @@ export class Instruments {
     }
     this.root.classList.toggle('pilot',sub.inCabin)
     this.root.classList.toggle('watching',sub.watching)
+    if(byId('finder').hidden===sub.lens) {
+      byId('finder').hidden=!sub.lens
+      this.root.classList.toggle('lens',sub.lens)
+      this.root.querySelector('.tools [data-action=lens]')!.setAttribute('aria-pressed',String(sub.lens))
+    }
     byId('reticle').hidden=!sub.inCabin
     if(time>this.lastTick && time-this.lastTick<1/30) return
     this.lastTick=time
-    this.echoes.update(survey,camera,animals,p,w,h)
-    for(const k of this.keycaps) k.classList.toggle('on',keys.has('Key'+k.textContent))
     byId('boundary').hidden=!pilot.atEdge
     label(byId('region'),zone(p.x,p.z,p.y))
+    this.tide.hidden=p.y<=-100||!!pilot.cableStop
+    if(!this.tide.hidden) {
+      const name=phaseNames[tide.phase], reading=currentReading(tide.water)
+      label(this.tide.children[1],name)
+      label(this.tide.children[2],reading+(tide.course||tide.remaining<=10?' · '+tide.remaining+'s':''))
+      this.drift.hidden=!tide.glide||sub.watching||sub.lens
+      const description='Open tide table · '+name+' · '+reading+' · '+phaseNames[tide.next]+' in '+tide.remaining+' s'
+      if(this.tide.ariaLabel!==description)this.tide.ariaLabel=description
+    }
     label(byId('depth'),(-p.y).toFixed(1))
     label(byId('speed'),pilot.speed.toFixed(1))
+    if(sub.lens)return
+    this.echoes.update(survey,camera,animals,p,w,h)
+    for(const k of this.keycaps) k.classList.toggle('on',keys.has('Key'+k.textContent))
     compass(this.compass,yaw,descending?0:target?bearing(p,target.position):undefined)
     this.compass.canvas.setAttribute('aria-label','Heading '+heading(yaw)+' degrees')
-    radar(this.radar,pilot,survey,yaw,animals,time)
+    radar(this.radar,pilot,survey,yaw,animals,time,deep)
   }
 }

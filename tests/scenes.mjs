@@ -2,6 +2,7 @@ import { play } from './browser.mjs'
 import { strict as assert } from 'node:assert'
 import { HalfFloatType } from 'three'
 import { sites } from '../src/world/chart.ts'
+import { phases, phaseSeconds } from '../src/world/tides.ts'
 
 // Move the camera between reproducible inspection positions. These views are
 // for art review only. The playthrough uses the helm to reach its destinations.
@@ -17,10 +18,21 @@ const views = {
   descent:[3,91,-12,-38,.01,-1.10],
   bones:[4,-91,-20,-78,-.9,-.15],
   bloom:[5,-29,-42,-119,-.24,-.05],
+  wheel:[0,0,-16,0,0,.06],
+  passage:[1,54,-11,47,1.57,-.16],
+  veil:[5,-30,-37,-121,0,-.18],
+  flood:[0,0,-15,-12,0],
+  ebb:[1,66,-10,52,0],
+  high:[5,-24,-33,-140,Math.PI],
+  low:[0,0,-11,-38,0],
   vents:[6,75,-49,-131,.8,-.091],
   orrery:[7,7,-101,-189,.23,-.19],
   call:[7,7,-88,-197,.23,.043],
   line:[8,-89,-1500,-151,0],
+  comb:[8,-89,-420,-151,0],
+  squid:[8,-89,-1480,-151,0],
+  drift:[8,-89,-2430,-151,0],
+  angler:[8,-89,-3180,-151,0],
   titanic:[8,-102,-3796,-144,.64,-.21],
   hold:[8,-89,-3809,-174,0],
   stairs:[8,-89,-3804,-217,0,.18],
@@ -40,16 +52,27 @@ await play(async ({page,snap})=>{
     }
     for (const key of shots){
       const [idx,x,y,z,yaw,pitch=0]=views[key]
-      await page.evaluate(({x,y,z,yaw,pitch,id,found})=>{
+      await page.evaluate(({x,y,z,yaw,pitch,id,found,key,night,phase})=>{
         const {pilot,sub,survey}=window.expedition
         pilot.position.set(x,y,z)
+        if(phase)survey.tide.choose(phase,pilot.position)
         pilot.velocity.set(0,0,0)
         pilot.heading=yaw
         pilot.pitch=pitch
         sub.reveal=id==='arch'&&z===0?1:0
         survey.found=new Set(found)
         survey.target=id
-      },{x,y,z,yaw,pitch,id:sites[idx].id,found:key==='call'?sites.map(s=>s.id):[]})
+        const r=survey.research
+        r.stop()
+        sub.lights=key!=='veil'
+        if(Object.hasOwn(r.steps,key)) {
+          r.steps[key]=2
+          r.travel=key==='passage'?1:0
+          r.start(key)
+          for(let i=0;i<60;i++)r.step(.1,pilot.position,0,night,sub.lights)
+          if(r.visible!==(key!=='veil'||night))throw Error('Unexpected research visibility in '+key)
+        }
+      },{x,y,z,yaw,pitch,key,night,phase:phases.includes(key)?key:null,id:sites[idx].id,found:key==='call'?sites.map(s=>s.id):[]})
       if(key==='peek') {
         await page.keyboard.down('e')
         await page.waitForFunction(()=>window.expedition.sea.camera.position.y>1.2)
@@ -98,5 +121,22 @@ await play(async ({page,snap})=>{
       }
     }
     if(verify)console.log(shots.length+' '+(night?'night':'day')+' scenes passed rendering checks')
+  }
+  if(verify) {
+    // The sonar centre of a school must clear the same rocks as its fish.
+    const clipped=await page.evaluate(seconds=>{
+      const {pilot,terrain,tide,wildlife}=window.expedition
+      tide.choose('low',pilot.position)
+      const contacts=wildlife.sightings.filter(s=>s.feeding||s.id==='shoal'||s.id==='tang')
+      for(let t=0;t<seconds;t+=.25) {
+        tide.step(.25,pilot.position)
+        wildlife.update(t,tide)
+        const hit=contacts.find(s=>terrain.floor.blocked(s.position,.2))
+        if(hit)return {id:hit.id,phase:tide.phase,t,position:hit.position.toArray()}
+      }
+      return null
+    },phaseSeconds*phases.length)
+    assert.equal(clipped,null,JSON.stringify(clipped))
+    console.log('Tide-driven contacts clear terrain over a full cycle')
   }
 },{width:1366,height:768})

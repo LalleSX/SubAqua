@@ -8,13 +8,18 @@ import { Plankton } from './render/particles.ts'
 import { Survey, SAVE_KEY } from './survey.ts'
 import { byId, Instruments } from './ui/instruments.ts'
 import { Panels } from './ui/panels.ts'
-import { bearing, inChart, species, titanic, trench, type Species } from './world/chart.ts'
+import { specimens } from './ui/dive-print.ts'
+import { bearing, inChart, inDrift, species, titanic, trench, type Species } from './world/chart.ts'
 import { plantReef } from './world/garden.ts'
 import { clamp } from './world/math.ts'
 import { Pilot } from './world/navigation.ts'
 import { Terrain } from './world/terrain.ts'
 import { buildLandmarks } from './world/sites/index.ts'
 import { Wildlife } from './world/wildlife.ts'
+import { focusTargets, frameSubject, portraitKey, PRISM_GOAL, stars, subjects, type Contact, type Portrait, type Subject } from './world/portraits.ts'
+import { evidenceKey, studies, studyIds } from './world/research.ts'
+import { fieldwork } from './world/fieldwork.ts'
+import { feedingRange, phaseNames } from './world/tides.ts'
 
 const canvas=byId<HTMLCanvasElement>('ocean')
 const boot=byId('boot')
@@ -28,6 +33,7 @@ function dive(){
   const sea=new Ocean(canvas)
   const pilot=new Pilot()
   const survey=new Survey()
+  const tide=survey.tide
   const photos=new Photographs()
   const ui=new Instruments()
   const sound=new Hydrophone()
@@ -38,11 +44,14 @@ function dive(){
   const plankton=new Plankton(sea)
   const landmarks=buildLandmarks(sea,terrain.floor,plankton)
   const wildlife=new Wildlife(sea,terrain.floor)
+  const research=survey.research
+  const encounter=fieldwork(sea,research)
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   let quality: Quality=sea.software?'low':navigator.maxTouchPoints?'balanced':'high'
   let limited=false, still=true, paused=false, lost=false, night=false
   let time=0, lastSaved=0, lastFrame=performance.now(), dirty=true
   let lastBump=-Infinity
+  let lastContact=false
 
   function save() {
     try {
@@ -60,7 +69,8 @@ function dive(){
     if(value) {
       const data=JSON.parse(value)
       survey.restore(data)
-      sub.setPaint(data.finish,survey.animals.has('aster'),survey.wreckComplete)
+      photos.restorePortraits(survey.portraits.values(),research.evidence)
+      sub.setPaint(data.finish,survey)
       if(Number.isFinite(data.travel)) pilot.travel=Math.max(0,data.travel)
       if(Number.isFinite(data.deepest)) pilot.deepest=clamp(data.deepest,16,trench.depth)
       if(Array.isArray(data.position)&&data.position.length===3&&data.position.every(Number.isFinite)) {
@@ -97,11 +107,13 @@ function dive(){
   }
   function toggleLights() {
     sub.lights=!sub.lights
+    research.lightChanged(night,sub.lights)
     ui.show(sub.lights?'Headlights on':'Headlights off','',1.45)
     save()
   }
   function toggleNight() {
     night=!night
+    research.lightChanged(night,sub.lights)
     period()
     dirty=true
     if(reduced||paused) sea.uniforms.night.value=Number(night)
@@ -109,6 +121,7 @@ function dive(){
     save()
   }
   function toggleView(){
+    if(sub.lens)lens(false)
     sub.watch()
     sub.firstPerson=!sub.firstPerson
     if(sub.firstPerson) sub.reveal=0
@@ -123,7 +136,7 @@ function dive(){
       pilot.face()
       sub.watch(contact.position)
       if(survey.tracking===id) {survey.tracking=null;save()}
-      ui.show(species[id].name,'Observing · Steer to return to the helm',2.4)
+      ui.show(species[id].name,'Open the camera for a portrait · Steer to return',2.4)
     }
     return true
   }
@@ -133,6 +146,94 @@ function dive(){
     sea.draw()
     if(cabin)cabin.visible=sub.inCabin&&!ui.root.hidden
     dirty=true
+  }
+  let frame:ReturnType<typeof frameSubject>
+  let focused:Contact|undefined
+  function contacts() {
+    const list=wildlife.contacts
+    if(research.sighting)list.unshift(research.sighting)
+    return list
+  }
+  let single=false
+  function lens(on:boolean) {
+    // Keep the bow on the tagged turtle as the pilot takes over the pursuit.
+    if(!on&&research.active==='passage'&&research.stage===1&&focused===research.contact)sub.takeHelm(pilot)
+    sub.lens=on
+    frame=undefined
+    focused=undefined
+    single=false
+    sub.orbit=sub.elevation=0
+    if(on) {
+      pilot.releaseLine()
+      pilot.face()
+      still=false
+      sub.reveal=0
+      ui.root.hidden=false
+    } else sub.watch()
+    ui.clearNotice(Infinity)
+    dirty=true
+  }
+  function focus(id?:Subject) {
+    if(!id && sub.watching && single) {
+      sub.takeHelm(pilot)
+      focused=undefined
+      return
+    }
+    const {thrust,steer,tilt,heave}=controls.read()
+    if(thrust||steer||tilt||heave) {ui.show('Release the controls to focus','',1.8);return}
+    const preferred=research.active?research.contact:wildlife.sightings.find(s=>s.id===tide.course&&s.feeding)
+    const targets=focusTargets(pilot.position,contacts(),terrain.floor,preferred)
+    if(!targets.length) {ui.show('No wildlife in sight','Move closer or find a subject in the album.',2);return}
+    const index=sub.watching&&focused?targets.indexOf(focused):-1
+    const next=targets.find(t=>t.id===id)??targets[(index+1)%targets.length]
+    single=targets.length===1
+    focused=next
+    sub.orbit=sub.elevation=0
+    sub.watch(next.position)
+  }
+  function capture() {
+    if((frame?.subject===research.contact||sub.watching&&focused===research.contact)&&!research.sighting) {
+      ui.show('Waiting for the ray','Keep the lights off and hold still.',1.8)
+      return
+    }
+    if(!frame?.score) {
+      ui.show(frame?.hint||'Find a subject','Keep the animal inside the focus marks.',1.8)
+      return
+    }
+    const {subject:{id},score}=frame
+    const best=survey.portraits.get(id)
+    const study=research.ready && frame.subject===research.contact?research.active:null
+    const keep=!best || best.stars<=score
+    if(!keep && !study) {
+      ui.show('Best shot kept',subjects[id].name+' · '+stars(best.stars),2)
+      return
+    }
+    const unlocked=survey.prism
+    renderPhoto()
+    const key=portraitKey(id)
+    const newImage=!best||!photos.get(key)
+    // A field observation can be useful even when a better portrait is on file.
+    const proof=study?evidenceKey(study):undefined
+    if(!photos.record(proof??key,canvas,proof&&keep?key:undefined)) {ui.show('Camera unavailable','Could not save this frame.');return}
+    const shot:Portrait={id,stars:score,depth:Math.round(-pilot.position.y)}
+    if(study && proof)research.record(photos.isTemporary(proof)?{...shot,sessionOnly:true}:shot)
+    if(keep)survey.keep(photos.isTemporary(key)?{...shot,sessionOnly:true}:shot)
+    sound.shutter()
+    byId('new').hidden=false
+    save()
+    if(study && proof) {
+      sound.beacon()
+      const print=studyIds.every(s=>research.evidence[s]&&photos.get(evidenceKey(s)))
+      const reward=photos.isTemporary(proof)?'Photo available this session only':
+        print?'Field print ready in Research':'Field notes unlocked'
+      ui.show(studies[study].name+' · Study complete',research.rank+' · '+reward+(!unlocked&&survey.prism?' · Prism unlocked':''),5)
+      return
+    }
+    const printable=newImage && specimens.some(s=>s===id) && specimens.every(s=>survey.portraits.has(s)&&photos.get(portraitKey(s)))
+    const progress=printable?(!unlocked&&survey.prism?'Prism unlocked · ':'')+'Dive print ready in Album':
+      !unlocked&&survey.prism?'Prism hull unlocked · Choose it in Pause':
+      survey.prism?'Saved to album':survey.perfect+' / '+PRISM_GOAL+' three-star portraits for Prism'
+    ui.show(subjects[id].name+'  '+stars(score),photos.isTemporary(key)?'Image available this session only':progress,3)
   }
   function photo(){
     renderPhoto()
@@ -158,16 +259,62 @@ function dive(){
     sound.pause(on||document.hidden)
     lastFrame=performance.now()
     if(on) save()
+    else if(tide.glide)still=false
     dirty=true
     controls.grab(!on)
   }
   const panels=new Panels(pilot,survey,sub,{
     onPause:pause, onChange:save, limited:()=>limited,
     photographs:photos,observe,
+    canFocus:id=>focusTargets(pilot.position,contacts(),terrain.floor).some(t=>t.id===id),
+    helm:()=>{research.stop();tide.course=null;lens(false)},
+    planDive:(phase,ground)=>{
+      if(phase!==tide.phase)tide.choose(phase,pilot.position)
+      if(ground) {
+        research.stop()
+        lens(false)
+        pilot.releaseLine()
+        pilot.face()
+        tide.course=ground
+      }
+      still=false
+      save()
+      const crossing=ground&&tide.guidance(pilot.position)?.id==='crossing'
+      ui.show(phaseNames[phase]+' · '+(ground?species[ground].name:'Tide table'),
+        crossing?'Cross at 2 m. Face the marker again when it dives.':
+        ground?'Follow the gold marker and ping within '+feedingRange+' m.':'Feeding grounds updated')
+    },
+    study:id=>{
+      tide.course=null
+      lens(false)
+      pilot.releaseLine()
+      pilot.face()
+      still=false
+      if(id)research.start(id)
+      else research.stop()
+      save()
+    },
+    camera:id=>{
+      lens(true)
+      if(id)focus(id)
+    },
+    photoDive:()=>{
+      tide.course=null
+      research.stop()
+      lens(false)
+      pilot.home()
+      pilot.position.copy(titanic.position).setY(-8)
+      pilot.ride()
+      still=false
+      sub.reveal=0
+      survey.tracking=null
+      survey.target=titanic.id
+      save()
+      ui.show('Blackwater dive','Three wildlife stops on the way to Titanic. Steer to take over.',4)
+    },
     retake:id=>{
       renderPhoto()
-      photos.expose(canvas)
-      photos.record(id)
+      photos.record(id,canvas)
     },
     playback:play=>{
       if(play)return sound.playLog(survey.found)
@@ -175,6 +322,9 @@ function dive(){
       return false
     },
     teleport:()=>{
+      tide.course=null
+      research.stop()
+      lens(false)
       pilot.home()
       pilot.position.copy(titanic.position)
       pilot.position.x-=10
@@ -191,12 +341,16 @@ function dive(){
       ui.show('Titanic · Bow',survey.found.has(titanic.id)?'Enter the cargo hatch behind the bow.':'Scan the bow to start the interior survey.',5)
     },
     reset:erase=>{
+      tide.course=null
+      tide.glide=false
+      research.stop()
+      lens(false)
       pilot.home()
       sub.watch()
       if(survey.target===titanic.id && survey.found.has(titanic.id))survey.target=survey.nearest(pilot.position)?.id??null
       if(erase) {
         survey.restore({found:[],animals:[]})
-        sub.setPaint(sub.finish.id,false)
+        sub.setPaint(sub.finish.id,survey)
         pilot.travel=0;pilot.deepest=-pilot.position.y
         photos.clear()
         byId('new').hidden=true
@@ -218,16 +372,25 @@ function dive(){
 
   function action(command:Action) {
     switch(command) {
-      case 'map':case 'help':case 'pause':case 'log':
+      case 'map':case 'help':case 'pause':case 'log':case 'album':case 'research':case 'tides':
         ui.root.hidden=false
-        panels.toggle(command)
+        panels.toggle(command==='log'&&sub.lens?'album':command)
         break
       case 'sound': toggleAudio();break
       case 'lights':toggleLights();break
       case 'night':toggleNight();break
+      case 'lens':lens(!sub.lens);break
       case 'level':sub.watch();pilot.face();pilot.pitch=0;sub.orbit=sub.elevation=0;break
       case 'align':{
-        const {point,watch}=survey.guidance(pilot.position,wildlife.sightings)
+        if(sub.lens) {focus();break}
+        if(pilot.cableStop) {pilot.releaseLine();break}
+        const {point,watch,descending}=survey.guidance(pilot.position,wildlife.sightings)
+        if(descending) {
+          sub.watch()
+          still=false
+          pilot.ride()
+          break
+        }
         if(watch) {
           const {thrust,steer,tilt,heave}=controls.read()
           if(thrust||steer||tilt||heave)ui.show('Release the controls to observe','',1.8)
@@ -244,8 +407,10 @@ function dive(){
       case 'snapshot':photo();break
       case 'view':toggleView();break
       case 'hud':ui.root.hidden=!ui.root.hidden;break
-      case 'sonar':
+      case 'ping':case 'sonar':
+        if(sub.lens && command==='sonar') {capture();break}
         if(survey.ping(pilot.position,wildlife.sightings)) {
+          if(inDrift(pilot.position.y,pilot.position.z))pilot.releaseLine()
           sound.sonar()
           if(survey.recording) {
             renderPhoto()
@@ -259,7 +424,7 @@ function dive(){
   }
   const controls=new Controls(canvas,pilot,sub,{
     enabled:()=>!panels.active && !lost,action,
-    engage:()=>{still=false;dirty=true;sub.watch()},unlockAudio:()=>sound.start(),redraw:()=>{dirty=true}
+    engage:()=>{still=false;dirty=true;sub.takeHelm(pilot)},unlockAudio:()=>sound.start(),redraw:()=>{dirty=true}
   })
   document.addEventListener('visibilitychange',()=>{
     controls.release()
@@ -291,12 +456,15 @@ function dive(){
     dirty=false
     const delta=freeze?0:dt
     time+=delta
+    tide.step(delta,pilot.position)
     const input=controls.read()
     const moving=!!(input.thrust||input.steer||input.tilt||input.heave)
-    if(moving&&sub.watching)sub.watch()
+    if(pilot.cableStop && (survey.target!==titanic.id || survey.tracking))pilot.releaseLine()
+    if(moving&&sub.watching)sub.takeHelm(pilot)
     const steps=Math.ceil(delta*90)
     let impact=0
-    for(let i=0;i<steps;i++) impact=Math.max(impact,pilot.step(input,delta/steps,terrain.floor))
+    const glide=tide.glide&&!sub.lens&&!sub.watching&&!still
+    for(let i=0;i<steps;i++) impact=Math.max(impact,pilot.step(input,delta/steps,terrain.floor,tide.water,glide))
     if(impact>2.65**2 && time-lastBump>.8) {
       sound.contact(Math.sqrt(impact))
       lastBump=time
@@ -305,9 +473,15 @@ function dive(){
     if(event) {
       const photoId=event.room?.id??event.site
       if(photoId)photos.record(photoId)
-      if(event.animals.includes('aster')&&!moving&&!reduced&&!sub.firstPerson&&pilot.speed<2.5)observe('aster',true)
-      ui.discovery(event,survey)
+      if(event.animals.includes('aster')&&!moving&&!reduced&&!sub.firstPerson&&!sub.lens&&!research.active&&!tide.course&&pilot.speed<2.5)observe('aster',true)
+      const deep=wildlife.deep.find(s=>s.position.distanceToSquared(survey.origin)<44**2)
+      if(sub.lens && deep?.id==='squid')ui.show('Jewel squid','The mantle is lighting up. Take a portrait!',2.6)
+      else if(deep && !event.site && !event.room && !event.animals.length)
+        ui.show(subjects[deep.id].name,sub.lens?'Find the subject and hold steady.':'Wildlife contact · Open the camera to take a portrait.')
+      else if(!research.active||event.site||event.room)ui.discovery(event,survey)
+      else if(event.animals.length)byId('new').hidden=false
       if(event.site||event.animals.length) sound.found(event.site,event.complete,event.animals.includes('aster'))
+      else if(event.feeding)sound.beacon()
       save()
     }
     if(!still&&time-lastSaved>8)save()
@@ -317,16 +491,38 @@ function dive(){
     sea.uniforms.night.value=clamp(sea.uniforms.night.value+(night?1:-1)*delta*.78)
     sub.update(sea,pilot,terrain.floor,delta,time,still)
     if(sub.cockpit)sub.cockpit.root.visible=sub.inCabin&&!ui.root.hidden
-    wildlife.update(time)
+    wildlife.update(time,tide)
+    const nearby=wildlife.deep.find(s=>s.position.distanceToSquared(pilot.position)<34**2)
+    if(nearby && !lastContact)sound.beacon()
+    lastContact=!!nearby
+    if(sub.lens) {
+      const lock=sub.watching?focused:undefined
+      const waiting=lock===research.contact&&!research.sighting
+      frame=waiting?undefined:frameSubject(sea.camera,contacts(),pilot.speed,terrain.floor,lock)
+      ui.finder(frame,sub.watching?(single?'Free aim':'Next subject'):'Find subject',survey.charge,waiting)
+    }
+    const stage=research.stage
+    research.step(delta,pilot.position,pilot.speed,night,sub.lights,frame)
+    encounter(time,delta)
+    const target=sea.uniforms.lensTarget.value
+    if(sub.lens && frame) {
+      const p=frame.subject.position
+      target.set(p.x,p.y,p.z,Math.min(2.2,.26*frame.range))
+    } else target.w=0
+    if(research.stage!==stage) {
+      sound.beacon()
+      save()
+    }
+    ui.research(research,sub,night,survey.charge)
     landmarks(time,survey)
-    plankton.update(sea,sub,pilot.drive,delta,time)
-    const call=survey.trackingCall?wildlife.sightings.find(s=>s.id==='aster')?.position:undefined
+    plankton.update(sea,sub,pilot.drive,delta,time,tide)
+    const call=!research.active&&!tide.course&&survey.trackingCall?wildlife.sightings.find(s=>s.id==='aster')?.position:undefined
     const whale=wildlife.sightings.some(s=>s.id==='whale'&&s.position.distanceToSquared(pilot.position)<52**2)
     sound.update(pilot.speed,-pilot.position.y,-pilot.velocity.y,whale,sea.uniforms.night.value,call?{
       pan:Math.sin(bearing(pilot.position,call)-sub.viewHeading),
       distance:pilot.position.distanceTo(call)
     }:undefined)
-    ui.update(pilot,sub,survey,sea.camera,wildlife.sightings,time,controls.keys)
+    ui.update(pilot,sub,survey,sea.camera,wildlife.sightings,time,controls.keys,nearby)
     sea.draw()
     if (!boot.hidden) {
       boot.hidden=true
@@ -335,7 +531,7 @@ function dive(){
   }
 
   if(import.meta.env.DEV && new URLSearchParams(location.search).has('inspect')) {
-    Object.assign(window,{ expedition:{ sea,pilot,survey,sub,terrain,wildlife,controls,ui,sound,get time(){return time} } })
+    Object.assign(window,{ expedition:{ sea,pilot,survey,sub,terrain,wildlife,controls,ui,sound,tide,get time(){return time} } })
   }
   requestAnimationFrame(render)
   // The app may play sound without a click, so the reef is audible at once.

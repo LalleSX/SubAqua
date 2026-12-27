@@ -4,10 +4,10 @@ import { clamp } from './world/math.ts'
 import { GamepadHelm } from './gamepad.ts'
 import { desktop } from './desktop.ts'
 
-export type Action = 'map'|'log'|'pause'|'sonar'|'lights'|'night'|'view'|'sound'|'hud'|'snapshot'|'level'|'help'|'align'
+export type Action = 'map'|'log'|'pause'|'sonar'|'lights'|'night'|'view'|'sound'|'hud'|'snapshot'|'level'|'help'|'align'|'lens'|'album'|'ping'|'research'|'tides'
 const actions:Record<string,Action> = {
-  KeyM:'map',KeyL:'lights',KeyF:'sonar',KeyC:'view',KeyJ:'log',KeyB:'log',KeyH:'hud',
-  KeyP:'snapshot',KeyR:'level',KeyV:'sound',Escape:'pause',Slash:'help',KeyX:'sonar',KeyN:'night',KeyG:'align'
+  KeyM:'map',KeyY:'tides',KeyL:'lights',KeyF:'sonar',KeyC:'view',KeyJ:'log',KeyB:'log',KeyH:'hud',
+  KeyP:'snapshot',KeyR:'level',KeyV:'sound',Escape:'pause',Slash:'help',KeyX:'ping',KeyN:'night',KeyG:'align',KeyT:'lens'
 }
 const activeKeys = new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
   'Space','ShiftLeft','ShiftRight','KeyI','KeyK','KeyZ'])
@@ -59,7 +59,7 @@ export class Controls {
       // must not close the menu it opened.
       if(e.code==='Escape'&&performance.now()-this.unlocked<300) { e.preventDefault();return }
       if(!this.enabled()) {
-        if(!e.repeat && ['KeyJ','KeyB','KeyM','Slash'].includes(e.code)) this.action(actions[e.code])
+        if(!e.repeat && ['KeyJ','KeyB','KeyM','KeyY','Slash'].includes(e.code)) this.action(actions[e.code])
         return
       }
       if(e.code==='Space' && e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible')) return
@@ -83,7 +83,7 @@ export class Controls {
       surface.addEventListener('pointerdown', e=>{
         if(!this.enabled() || e.button!==0 && e.button!==2) return
         this.unlockAudio()
-        sub.watch()
+        sub.takeHelm(pilot)
         if(surface===waypoint) dragged=false
         // Capture is forbidden as soon as lock is requested, even before
         // document.pointerLockElement reflects the change.
@@ -133,7 +133,7 @@ export class Controls {
         if(!this.steering.size) canvas.classList.remove('steering')
       })
       surface.addEventListener('wheel',e=>{
-        if(!this.enabled() || e.ctrlKey || e.metaKey || sub.firstPerson) return
+        if(!this.enabled() || e.ctrlKey || e.metaKey || sub.firstPerson || sub.lens) return
         e.preventDefault()
         callbacks.redraw()
         sub.zoom=clamp(sub.zoom+Math.sign(e.deltaY)*.077,.69,1.65)

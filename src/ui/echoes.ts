@@ -31,7 +31,7 @@ export class Echoes {
     const occupied:{x:number,y:number,id:string}[]=[]
     const candidates=contacts.filter(c=>c.position.distanceToSquared(survey.origin)<Math.min(49,t*PING_SPEED)**2)
     candidates.sort((a,b)=>a.position.distanceToSquared(boat)-b.position.distanceToSquared(boat))
-    for(const {id,position} of candidates) {
+    for(const {id,position,feeding} of candidates) {
       projected.copy(position).project(camera)
       if(projected.z< -1 || projected.z>1)continue
       const x=Math.round((1+projected.x)*width*.5)
@@ -47,7 +47,7 @@ export class Echoes {
       label.style.opacity=String((1-smooth(4.1,5.6,t))*smooth(.78,1.08,t))
       label.style.transform='translate3d('+x+'px,'+y+'px,0)'
       const name=known?species[id].name:gap<=SPECIES_RANGE?'Ping to record':'Unknown'
-      const distance=Math.round(gap)+' m'
+      const distance=(feeding?'Feeding · ':'')+Math.round(gap)+' m'
       if(label.children[0].textContent!==name) label.children[0].textContent=name
       if(label.children[1].textContent!==distance) label.children[1].textContent=distance
       label.hidden=false

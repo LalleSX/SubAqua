@@ -6,7 +6,7 @@ import { neutral } from './world/navigation.ts'
 // forward thrust, so a pilot can hover while making small depth corrections.
 const actions: [number,Action][]=[
   [9,'pause'],[8,'help'],[14,'map'],[15,'log'],[0,'sonar'],[1,'level'],
-  [2,'lights'],[3,'view'],[4,'align'],[12,'hud'],[13,'night']
+  [2,'lights'],[3,'view'],[4,'align'],[12,'hud'],[13,'night'],[11,'lens'],[10,'ping']
 ]
 const axis=(n=0)=>Math.sign(n)*clamp((Math.abs(n)-.16)/.84)
 const down=(mask:number,index:number)=>!!(mask & (1<<index))
@@ -100,7 +100,7 @@ export class GamepadHelm {
     if(!items.length)return
     let current=document.activeElement as Item
     if(changed||!items.includes(current)){
-      current=items.find(b=>b.matches('.pin[aria-pressed=true],.tile[aria-pressed=true],.rooms [aria-pressed=true]'))??items[0]
+      current=items.find(b=>b.matches('.pin[aria-pressed=true],.tile[aria-pressed=true],.rooms [aria-pressed=true],.studies [aria-pressed=true],.phases [aria-pressed=true]'))??items[0]
       current.focus()
     }
     if(down(fresh,0)) {
