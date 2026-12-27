@@ -116,6 +116,13 @@ await play(async ({page,snap})=>{
     }
     if(id==='arch') {
       await shot('first-echo')
+      // The same ping calls the dolphins. Record them once they arrive.
+      await page.waitForFunction(()=>window.expedition.survey.pod.beside&&window.expedition.survey.charge===1,undefined,{timeout:20000})
+      if(!after.animals.includes('dolphin')) {
+        await page.keyboard.press('f')
+        await page.waitForFunction(()=>window.expedition.survey.animals.has('dolphin'),undefined,{timeout:8500})
+        after.animals=(await state()).animals
+      }
       await page.reload()
       await page.waitForSelector('#ocean[data-ready=true]')
       const restored=await state()

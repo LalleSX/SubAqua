@@ -1,3 +1,4 @@
+import type { Vector3 } from 'three'
 import { Photographs } from './photos.ts'
 import { Hydrophone } from './audio.ts'
 import { Controls, type Action } from './controls.ts'
@@ -9,7 +10,7 @@ import { Survey, SAVE_KEY } from './survey.ts'
 import { byId, Instruments } from './ui/instruments.ts'
 import { Panels } from './ui/panels.ts'
 import { specimens } from './ui/dive-print.ts'
-import { bearing, inChart, inDrift, species, titanic, trench, type Species } from './world/chart.ts'
+import { bearing, inChart, inDrift, songSites, species, titanic, trench, type Species } from './world/chart.ts'
 import { plantReef } from './world/garden.ts'
 import { clamp, mix } from './world/math.ts'
 import { Pilot } from './world/navigation.ts'
@@ -22,6 +23,8 @@ import { fieldwork } from './world/fieldwork.ts'
 import { feedingRange, phaseNames } from './world/tides.ts'
 import { launch, RING_RADIUS, streamNote, streams, type StreamEvent, type StreamId } from './world/slipstreams.ts'
 import { SlipstreamView } from './render/slipstream.ts'
+import { buildPod } from './world/dolphins.ts'
+import type { PodEvent } from './world/pod.ts'
 
 const canvas=byId<HTMLCanvasElement>('ocean')
 const boot=byId('boot')
@@ -36,7 +39,7 @@ function dive(){
   const pilot=new Pilot()
   const survey=new Survey()
   const tide=survey.tide
-  const slip=survey.streams
+  const slip=survey.streams, pod=survey.pod
   const photos=new Photographs()
   const ui=new Instruments()
   const sound=new Hydrophone()
@@ -50,6 +53,8 @@ function dive(){
   const research=survey.research
   const encounter=fieldwork(sea,research)
   const rapids=new SlipstreamView(sea,sub)
+  const dolphins=buildPod(sea,pod,plankton)
+  wildlife.sightings.push(...pod.members.map(({position})=>({id:'dolphin' as const,position})))
   const before=pilot.position.clone()
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   let quality: Quality=sea.software?'low':navigator.maxTouchPoints?'balanced':'high'
@@ -57,6 +62,7 @@ function dive(){
   let time=0, lastSaved=0, lastFrame=performance.now(), dirty=true
   let lastBump=-Infinity
   let lastContact=false
+  let news:[title:string,detail:string]|undefined
 
   function save() {
     try {
@@ -257,6 +263,30 @@ function dive(){
       const pace=lead===undefined?'':' · '+Math.abs(lead).toFixed(1)+' s '+(lead<0?'behind':'ahead of')+' your echo'
       ui.show(name+'  '+stars(earned),caught+' / '+rings.length+' rings'+pace+(!unlocked&&slip.comet?' · Comet hull unlocked':''),6)
       sound.finale(id,earned)
+      if(earned===3)pod.cheer()
+      save()
+    }
+  }
+  function bearings(p:Vector3) {
+    return {pan:.9*Math.sin(bearing(pilot.position,p)-sub.viewHeading),level:clamp(1.12-pilot.position.distanceTo(p)/82)}
+  }
+  /** The pod names the pilot after the first phrase they recorded. */
+  function callSign() {
+    for(const id of survey.found) {
+      const site=songSites.find(s=>s.id===id)
+      if(site)return site.phrase
+    }
+    return [7,12,16]
+  }
+  function company(event:PodEvent) {
+    const {pan,level}=bearings(pod.center), name=pod.named?callSign():[9,14,12]
+    dolphins.sing()
+    sound.whistle(name,pan,level)
+    if(event==='answer')sound.clicks(-pan,level*.8,.62)
+    if(event==='meet')news=['A pod of dolphins','They ride the bow when you boost. Rise and they leap.']
+    if(event==='named') {
+      news=['The pod has given you a name','Ping anywhere in the shallows and they will come.']
+      sound.whistle(name,-pan,level*.8,.9)
       save()
     }
   }
@@ -456,6 +486,7 @@ function dive(){
         if(survey.ping(pilot.position,wildlife.sightings)) {
           if(inDrift(pilot.position.y,pilot.position.z))pilot.releaseLine()
           sound.sonar()
+          if(!research.active&&!pilot.cableStop)pod.call(pilot.position)
           if(survey.recording) {
             renderPhoto()
             photos.expose(canvas)
@@ -519,6 +550,15 @@ function dive(){
     const comet=slip.comet
     const passage=slip.step(delta,before,pilot,open)
     if(passage)ride(passage,comet)
+    for(const event of pod.step(delta,pilot,terrain.floor,sea.camera.position,!research.active&&!pilot.cableStop,sub.viewHeading))company(event)
+    for(const {position,force,out} of pod.splashes) {
+      const {pan,level}=bearings(position)
+      if(level)sound.splash(force*level,pan,out)
+    }
+    if(news&&!ui.busy) {
+      ui.show(...news,4.6)
+      news=undefined
+    }
     const gate=open&&delta&&!ui.busy?slip.hail(pilot):undefined
     if(gate)ui.show('Slipstream · '+streams[gate].name,'Swim through the ring to ride the current.',3.4)
     const event=survey.step(delta)
@@ -545,6 +585,7 @@ function dive(){
     if(sub.cockpit)sub.cockpit.root.visible=sub.inCabin&&!ui.root.hidden
     rapids.update(slip,pilot,sub,sea.camera.position,delta,time)
     wildlife.update(time,tide)
+    dolphins.update(time,delta)
     const nearby=wildlife.deep.find(s=>s.position.distanceToSquared(pilot.position)<34**2)
     if(nearby && !lastContact)sound.beacon()
     lastContact=!!nearby

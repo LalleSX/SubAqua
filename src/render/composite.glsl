@@ -5,6 +5,7 @@ uniform sampler2D halos;
 uniform sampler2D depthTex;
 uniform vec2 pixel;
 uniform vec2 clipping;
+uniform vec3 cameraAxis;
 uniform float quality;
 float zDistance(vec2 uv){
   return clipping.x * clipping.y / mix(clipping.y,clipping.x,texture(depthTex,uv).r);
@@ -82,7 +83,10 @@ void main(){
   if(cameraPosition.y>-.45 && z>.65) {
     vec3 ray=rayAt(uv);
     float line=cameraPosition.y+.32*ray.y+.045*sin(ray.x*12.+time*3.);
-    col=mix(col,horizon(ray,col),smoothstep(-.09,.09,line));
+    // Whatever has left the water stands in front of the sky and the sea.
+    float height=cameraPosition.y+ray.y*z/max(.1,dot(ray,cameraAxis));
+    float airborne=smoothstep(-.02,.04,height)*step(z,clipping.y*.8);
+    col=mix(col,horizon(ray,col),smoothstep(-.09,.09,line)*(1.-airborne));
   }
   // A soft photographic shoulder keeps detail in the luminous surface.
   col = max(col-.022,vec3(0.))*1.065;

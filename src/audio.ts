@@ -16,6 +16,7 @@ export class Hydrophone {
   private mix?:GainNode
   private reverb?:DelayNode
   private flow?:GainNode
+  private hiss?:AudioBuffer
   private filter?:BiquadFilterNode
   private rotor?:OscillatorNode
   private shaft?:GainNode
@@ -53,6 +54,7 @@ export class Hydrophone {
     feedback.connect(mix)
 
     const buffer=audio.createBuffer(1,7*audio.sampleRate,audio.sampleRate)
+    this.hiss=buffer
     const samples=buffer.getChannelData(0)
     for(let i=0;i<samples.length;i++) samples[i]=(Math.random()*2-1)
     const noise=audio.createBufferSource()
@@ -178,6 +180,63 @@ export class Hydrophone {
   finale(id:StreamId,stars:number) {
     for(let i=0;i<3+stars*2;i++)this.ring(streamNote(id,i+1),i*.085)
     if(stars===3)for(const i of [0,7,12,16])this.tone(hz(i),hz(i)*1.002,.07,3.1,.7,.24)
+  }
+  private beside(pan:number) {
+    if(!this.enabled||this.paused||!this.context||!this.mix||!this.reverb)return
+    const side=this.context.createStereoPanner()
+    side.pan.value=clamp(pan,-1,1)
+    side.connect(this.mix)
+    side.connect(this.reverb)
+    return side
+  }
+  /** One breath sliding through a few notes, the way dolphins call by name. */
+  whistle(notes:number[],pan:number,level:number,wait=0) {
+    const side=this.beside(pan), ctx=this.context
+    if(!side||!ctx)return
+    const voice=ctx.createOscillator(), gain=ctx.createGain(), beat=.16
+    const t=ctx.currentTime+wait, end=t+.05+notes.length*beat
+    voice.frequency.setValueAtTime(hz(notes[0]+26)*.8,t)
+    for(const [i,note] of notes.entries()) {
+      voice.frequency.exponentialRampToValueAtTime(hz(note+26),t+.07+i*beat)
+      voice.frequency.exponentialRampToValueAtTime(hz(note+26)*1.035,t+.05+(i+.72)*beat)
+    }
+    voice.frequency.exponentialRampToValueAtTime(hz(notes.at(-1)!+26)*1.31,end+.1)
+    gain.gain.setValueAtTime(0,t)
+    gain.gain.linearRampToValueAtTime(.062*level,t+.045)
+    gain.gain.setValueAtTime(.062*level,end)
+    gain.gain.exponentialRampToValueAtTime(.0001,end+.13)
+    voice.connect(gain).connect(side)
+    voice.start(t)
+    voice.stop(end+.15)
+  }
+  /** Echolocation clicks run together as the animal closes in. */
+  clicks(pan:number,level:number,wait=0) {
+    const side=this.beside(pan)
+    if(!side)return
+    for(let i=0,t=wait;i<17;i++) {
+      this.tone(2350-i*24,1240,.05*level,.018,t,.001,side)
+      t+=.085*(1-i/17)+.012
+    }
+  }
+  splash(force:number,pan:number,out:boolean) {
+    const side=this.beside(pan), ctx=this.context
+    if(!side||!ctx||!this.hiss)return
+    const t=ctx.currentTime, spray=ctx.createBufferSource(), tone=ctx.createBiquadFilter(), gain=ctx.createGain()
+    spray.buffer=this.hiss
+    tone.type='bandpass'
+    tone.Q.value=.6
+    tone.frequency.setValueAtTime(out?1500:2100,t)
+    tone.frequency.exponentialRampToValueAtTime(out?900:320,t+.5)
+    gain.gain.setValueAtTime(0,t)
+    gain.gain.linearRampToValueAtTime(.34*force,t+.014)
+    gain.gain.exponentialRampToValueAtTime(.0001,t+(out?.34:.72))
+    spray.connect(tone).connect(gain).connect(side)
+    spray.start(t,Math.random()*5,.8)
+    if(!out)this.tone(150,52,.12*force,.42,.01,.012,side)
+    for(let i=0;i<4;i++) {
+      const base=310+Math.random()*520
+      this.tone(base,base*1.7,.03*force,.1,.12+Math.random()*.4,.008,side)
+    }
   }
   contact(speed:number) {
     const force=clamp(speed/10)

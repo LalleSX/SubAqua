@@ -27,7 +27,7 @@ export function validPortrait(shot:Portrait,complete:boolean) {
 
 // Judge schooling fish by the span of the shoal, solitary animals by body size.
 const distance:Record<Subject,number>={
-  manta:12,tang:9,banner:9,shoal:15,turtle:7,whale:26,jelly:6,lantern:9,aster:33,
+  manta:12,tang:9,banner:9,shoal:15,turtle:7,whale:26,jelly:6,lantern:9,dolphin:9,aster:33,
   comb:13,squid:15,angler:13,veil:14
 }
 const screen=new Vector3(), sample=new Vector3()

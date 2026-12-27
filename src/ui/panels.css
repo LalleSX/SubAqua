@@ -103,7 +103,7 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
 .site-detail h2 { font-size:29px; }
 .site-detail .coords { margin:10px 0 17px; color:#cee7ef; font:500 13px/1.6 var(--mono); }
 .site-detail em { font-size:13px; font-style:normal; color:var(--aqua); display:flex; gap:5px; align-items:center; margin-bottom:6px; }
-.collection { display:grid; grid-template-columns:repeat(4,1fr); gap:9px; }
+.collection { display:grid; grid-template-columns:repeat(5,1fr); gap:9px; }
 #content .tile { display:grid; justify-items:center; gap:2px; padding:8px 3px 12px; color:#9abac9; font-size:13px; }
 #content .tile.recorded { color:var(--ice); }
 #content .tile[aria-pressed=true] { background:#7be8ee19; border-color:var(--aqua); }
@@ -125,6 +125,7 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
   .collection { gap:5px; }
   .specimen { width:54px; height:49px; }
   #content .tile { font-size:11px; gap:0; }
+  #content .collection .tile { font-size:10px; line-height:1.25; min-width:0; }
   .overline { letter-spacing:.08em; }
   .minor-row { margin-top:10px; }
 }
@@ -132,15 +133,7 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
   .collection { grid-template-columns:repeat(2,1fr); }
   .stats { flex-wrap:wrap; }
 }
-#content .tile[data-id=animal-aster] {
-  grid-column:1/-1;
-  display:flex;
-  align-items:center;
-  gap:14px;
-  padding:0;
-  color:var(--gold);
-}
-.tile[data-id=animal-aster] .specimen { color:var(--gold); height:42px; width:62px; }
+#content .tile[data-id=animal-aster], .tile[data-id=animal-aster] .specimen { color:var(--gold); }
 #song { margin-block:15px; }
 #content #song button { width:100%; min-height:56px; padding:9px 16px; }
 #content #song button:disabled { pointer-events:none; color:var(--muted); font-size:13px; }
@@ -193,7 +186,7 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
   #panel[data-page=log] h1 { grid-column:1; font-size:25px; }
   [data-page=log] .collection { grid-column:1; grid-row:3/6; gap:6px; }
   #panel[data-page=log] .specimen { height:41px; max-width:100%; }
-  #panel[data-page=log] #content .tile { font-size:11px; min-width:0; }
+  #panel[data-page=log] #content .tile { font-size:10px; line-height:1.25; min-width:0; padding-bottom:7px; }
   #panel[data-page=log] #log-entry { grid-column:2; grid-row:1/4; margin:0; padding-right:29px; }
   #panel[data-page=log] h2 { font-size:18px; }
   #log-entry p { margin-bottom:5px; font-size:13px; }

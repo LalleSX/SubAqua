@@ -6,6 +6,7 @@ import { PRISM_GOAL, validPortrait, type Portrait, type Subject } from './world/
 import { Research } from './world/research.ts'
 import { Tide, tideKey, type Observation } from './world/tides.ts'
 import { Slipstreams } from './world/slipstreams.ts'
+import { Pod } from './world/pod.ts'
 
 export const SAVE_KEY = 'subaqua.expedition.v1'
 export const RECHARGE = 3
@@ -13,7 +14,7 @@ const validIds=new Set(sites.map(s=>s.id))
 const validSpecies=(id:unknown): id is Species => typeof id==='string' && Object.hasOwn(species,id)
 
 export type Discovery = { site: string | null, room?: WreckRoom, animals: Species[], complete: boolean, feeding?:Observation }
-export type SurveySave = { found: string[], rooms: string[], animals: Species[], portraits: Portrait[], research:ReturnType<Research['save']>, tide:ReturnType<Tide['save']>, streams:ReturnType<Slipstreams['save']>, target: string|null, tracking: Species|null, travel: number, deepest: number }
+export type SurveySave = { found: string[], rooms: string[], animals: Species[], portraits: Portrait[], research:ReturnType<Research['save']>, tide:ReturnType<Tide['save']>, streams:ReturnType<Slipstreams['save']>, pod:ReturnType<Pod['save']>, target: string|null, tracking: Species|null, travel: number, deepest: number }
 export class Survey {
   found = new Set<string>()
   rooms = new Set<string>()
@@ -22,6 +23,7 @@ export class Survey {
   research=new Research()
   tide=new Tide()
   streams=new Slipstreams()
+  pod=new Pod()
   get perfect() { return [...this.portraits.values()].filter(p=>p.stars===3).length }
   get prism() { return this.perfect>=PRISM_GOAL }
   keep(shot:Portrait) {
@@ -156,7 +158,7 @@ export class Survey {
 
   save(travel:number, deepest:number):SurveySave {
     return { found:[...this.found], rooms:[...this.rooms], animals:[...this.animals], portraits:[...this.portraits.values()],
-      research:this.research.save(), tide:this.tide.save(), streams:this.streams.save(), target:this.target, tracking:this.tracking, travel, deepest }
+      research:this.research.save(), tide:this.tide.save(), streams:this.streams.save(), pod:this.pod.save(), target:this.target, tracking:this.tracking, travel, deepest }
   }
 
   restore(data:unknown) {
@@ -171,6 +173,7 @@ export class Survey {
     this.research.restore(raw.research)
     this.tide.restore(raw.tide)
     this.streams.restore(raw.streams)
+    this.pod.restore(raw.pod)
     if(this.research.active)this.tide.course=this.streams.course=null
     if(Array.isArray(raw.portraits))for(const shot of raw.portraits)this.keep(shot)
     this.target=raw.target===null || raw.target && validIds.has(raw.target) ? raw.target :

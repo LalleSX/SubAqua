@@ -58,6 +58,10 @@ void main(){
     }
     if(coverage<fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;
   #endif
+  #ifdef ANIMAL
+    // Seen from below, the waves hide whatever has left the water.
+    if(cameraPosition.y<0. && p.y>.05*sin(p.x*2.7+time*2.1)+.04*sin(p.z*3.9-time*1.6)) discard;
+  #endif
   float high = shallow(p.y);
   vec3 paint = base * vColor;
   float sheen = gloss;
@@ -246,6 +250,9 @@ void main(){
     col += vec3(.16,1.14,1.34)*wave*(1.-smoothstep(27.,98.,radius))*(.36+.7*fresnel);
   }
   #if !defined(MACHINE) && !defined(GLASS) && !defined(LABEL)
+    #ifdef ANIMAL
+    if(p.y<0.)
+    #endif
     col = waterFog(col,p);
   #endif
   gl_FragColor = vec4(col,alpha);

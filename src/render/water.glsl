@@ -16,6 +16,7 @@ uniform float night;
 uniform vec4 pools[2];
 uniform vec3 lights[2];
 uniform vec4 waterTint;
+uniform vec4 splashes[4];
 
 vec3 rayAt(vec2 uv) { return normalize((viewRay * vec4(uv * 2. - 1., 1., 1.)).xyz); }
 float noise(vec2 p) { return texture(tide,p).r; }
@@ -59,6 +60,22 @@ float softShadow(vec3 pos, vec3 n) {
   }
   return lit/9.;
   #endif
+}
+// Broken rings of foam spread from each splash. Both sides of the surface use them.
+float surfaceFoam(vec2 p) {
+  float sum = 0.;
+  for(int i=0; i<4; i++) {
+    vec4 s = splashes[i];
+    if(s.w<=0.) continue;
+    float r = length(p-s.xy);
+    if(r>9.) continue;
+    float front = r-.3-1.9*sqrt(s.z);
+    float ring = exp(-front*front*(5./(.4+s.z)));
+    float churn = exp(-r*r*(1.6/(.25+s.z)));
+    float lace = .35+1.3*noise(p*.41+s.xy*.13)*smoothstep(-.1,1.,.6+noise(p*1.7-s.z*.05));
+    sum += s.w*(.85*ring+1.5*churn)*exp(-s.z*.85)*lace;
+  }
+  return min(1.3,sum);
 }
 // The same plankton tint carries from the distant water into nearby layers.
 // Let it die away before the pools of light around the wreck.

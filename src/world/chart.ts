@@ -120,6 +120,7 @@ export const species = {
   whale: { name: 'Blueback whale', note: 'Light rolls down a back the length of a ship. A low call lingers long after the tail disappears.' },
   jelly: { name: 'Moonbell', note: 'The bells pulse in loose synchrony. Each one leaves a faint trail of blue as it climbs.' },
   lantern: { name: 'Lanternfish', note: 'A line of lights hangs below each fish. From underneath they look like a patch of starry sky.' },
+  dolphin: { name: 'Ribbon dolphin', note: 'A pale ribbon runs from eye to tail. They answer sonar, race a fast boat and never swim past a chance to leap.' },
   aster: { name: 'Aster whale', note: 'The missing voice. Every point of light along its back matches a note from the chart. As it passes overhead, the instrument in the rift sings back.' },
 }
 export type Species = keyof typeof species

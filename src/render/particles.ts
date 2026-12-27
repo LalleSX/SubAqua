@@ -95,6 +95,17 @@ export class Plankton {
     points.renderOrder=10
     ocean.dynamic.add(points)
   }
+  /** A cloud of bubbles below the surface, optionally pulled down by a plunge. */
+  burst(p:Vector3,count:number,spread:number,sink=0) {
+    for(let i=0;i<count&&this.wake.length<620;i++) {
+      const a=rng()*TAU, r=Math.sqrt(rng())*spread, u=rng()
+      this.wake.push({
+        p:new Vector3(p.x+Math.sin(a)*r,Math.min(-.16,p.y-u*spread*.8),p.z+Math.cos(a)*r),
+        v:new Vector3(Math.sin(a)*spread*.7,sink*u+.2*rng(),Math.cos(a)*spread*.7),
+        age:0,life:.7+rng()*1.3,size:.02+rng()**2*.1
+      })
+    }
+  }
   private put(x:number,y:number,z:number,r:number,type:number,opacity:number,tint:number) {
     this.positions.setXYZ(this.count,x,y,z)
     this.params.setXYZ(this.count,r,type,opacity)

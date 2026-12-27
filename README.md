@@ -1,6 +1,6 @@
 # SubAqua
 
-Pilot **Kestrel 07** from a shallow coral channel down into the Midnight Rift. Follow the moving schools, swim under a stone arch, visit a sunken research ship, ride the fast currents and listen to the music hidden in eight survey sites. There is no timer, oxygen meter or penalty for exploring off course.
+Pilot **Kestrel 07** from a shallow coral channel down into the Midnight Rift. Follow the moving schools, swim under a stone arch, visit a sunken research ship, ride the fast currents, race a pod of dolphins and listen to the music hidden in eight survey sites. There is no timer, oxygen meter or penalty for exploring off course.
 
 ## Start a dive
 
@@ -55,6 +55,14 @@ Press **O** or choose **Slipstreams** on the dive chart or pause menu to preview
 Catch every ring for three stars, or at least four in five for two. Finishing earns one. There is no clock. Your best run comes back as an **echo**, a pale copy of Kestrel that sets off beside you the next time. A run with more rings replaces it, and so does a faster run with the same number. **Shift** makes you faster and the bends harder.
 
 Swim well away from the current to leave it. When a run ends, press **G** to go again. Collect 12 of the 18 stars to unlock the **Comet** hull in the pause menu.
+
+## Dolphins
+
+A pod of five ribbon dolphins circles the shallows. Ping with **F** and they answer with a whistle, then come over to look at you. One of them likes to peer in through the canopy, so try the pilot view (**C**).
+
+Hold **Shift** near them and they race at your bow, swapping sides and rolling over. They follow you through the slipstreams too. Close to the surface they leap. Hold **Rise** to peek above the waves and they put on a show. At night (**N**) their bodies and wakes glow in the plankton.
+
+They stay near the surface to breathe, so they turn back when you dive past 62 m. They also keep away from research assignments and the Titanic cable. After you have raced **500 m** together they give you a name, a whistle based on the first reef site you scanned. From then on, a ping anywhere in the shallows brings them to you.
 
 ## Photograph wildlife
 
@@ -180,10 +188,10 @@ If motion is choppy, lower **Graphics** in the pause menu. Software WebGL render
 
 | Command | Coverage |
 | --- | --- |
-| `npm run test:ui` | Keyboard, mouse, fullscreen pointer grab, simulated multi-touch and gamepad, responsive menus, wildlife tracking, audio, storage, graphics recovery, reef research, free drift, all 12 tide observations, slipstream runs and echoes, the cable ride, portraits, both photo prints, Titanic survey and hull unlocks |
+| `npm run test:ui` | Keyboard, mouse, fullscreen pointer grab, simulated multi-touch and gamepad, responsive menus, wildlife tracking, audio, storage, graphics recovery, reef research, free drift, all 12 tide observations, slipstream runs and echoes, the dolphin pod, the cable ride, portraits, both photo prints, Titanic survey and hull unlocks |
 | `npm run test:render` | Day and night at 33 viewpoints, checking all four tides, surface peeks, steep descents, research encounters, blackwater wildlife, wreck interiors, WebGL errors and invalid colour values on HDR targets |
 | `npm run test:offline` | Standalone file with networking disabled, sonar, photo downloads, replacement and reloading a save. Run the build first. |
-| `npm run playtest` | A real-time voyage using the helm, chart and sonar. It visits sites 01–08, records all nine species and checks the final reward. |
+| `npm run playtest` | A real-time voyage using the helm, chart and sonar. It visits sites 01–08, records all ten species and checks the final reward. |
 | `npm run check` | All of the above, including the production build |
 | `npm run test:desktop` | The Electron app with a temporary profile: pointer grab, pause menu, fullscreen toggle, photo saving and quitting. Run the build first. It needs a display, opens a window and briefly grabs the mouse. Set `SUBAQUA_APP=release/linux-unpacked/subaqua` to check the packaged app. |
 

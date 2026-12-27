@@ -1,5 +1,7 @@
 uniform float time;
 uniform float emission;
+// Stroke phase and strength, then a sideways and a vertical curve of the spine.
+uniform vec4 pose;
 uniform vec3 hull;
 varying vec3 worldPos;
 varying vec3 vNormal;

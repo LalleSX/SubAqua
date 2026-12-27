@@ -41,6 +41,7 @@ void main(){
       dark += vec3(.042,.091,.168)*refineWave(p);
       surf = mix(surf,dark,night);
     }
+    surf += mix(vec3(.37,.58,.56),vec3(.1,.24,.4),night) * surfaceFoam(p);
     float f = exp(-max(0.,dist-6.)*.017) * smoothstep(.064,.345,ray.y);
     color = mix(color, surf, f * shallow(cameraPosition.y));
   }

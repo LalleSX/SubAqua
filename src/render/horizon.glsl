@@ -71,5 +71,6 @@ vec3 horizon(vec3 ray, vec3 submerged) {
   vec3 sea=mix(water,sky,.08+.76*fresnel);
   sea+=mix(vec3(1.,.88,.59),vec3(.44,.77,1.),night)*
     (.27*pow(glint,64.)+1.6*pow(glint,590.));
+  sea=mix(sea,mix(vec3(.86,.97,1.),vec3(.29,.45,.7),night),min(1.,surfaceFoam(p)));
   return mix(sea,skyLight(ray,light)*.75,smoothstep(42.,215.,distanceToSea));
 }

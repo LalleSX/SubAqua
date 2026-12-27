@@ -451,7 +451,7 @@ export class Panels {
       }
       case 'log':{
         const r=survey.research, featured=r.active??r.encounter??studyIds.find(id=>r.evidence[id])??'wheel'
-        this.content.innerHTML='<div class="log-heading">'+this.header('Field log',survey.animals.size+' of '+(Object.keys(species).length-(survey.complete?0:1))+' species recorded')+
+        this.content.innerHTML='<div class="log-heading">'+this.header('Field log',survey.animals.size+' of '+(Object.keys(species).length-(survey.complete?0:1))+' species')+
           button('research',emblem(featured,!!r.evidence[featured])+'Research')+'</div>'+
           '<div class="collection">'+Object.entries(species).filter(([id])=>id!=='aster'||survey.complete).map(([id,item])=>{
             const known=survey.animals.has(id as Species)
@@ -668,18 +668,23 @@ export class Panels {
       (site===titanic?button('wreck','Wreck log · '+this.survey.rooms.size+' / '+wreckRooms.length,'log'):'')
     if(byId('proof'))this.placePhoto(byId('proof'))
   }
+  private friendship() {
+    const {named,ridden}=this.survey.pod
+    return named?' They have a name for you now. Ping in the shallows and they will come.':
+      ridden>=1?' You have traveled '+Math.round(ridden)+' m together.':''
+  }
   private logDetail() {
     const known=this.survey.animals.has(this.specimen), data=species[this.specimen]
     for(const item of this.content.querySelectorAll('.tile')) item.setAttribute('aria-pressed',String(item.getAttribute('data-id')==='animal-'+this.specimen))
     const waters: Record<Species,string>={
       aster:'above the rings in the Midnight Rift',manta:'above Coral Arch',tang:'near the shallow coral',banner:'in the reef channel',shoal:'under the rippled surface',
-      turtle:'among the kelp in Lantern Grove',whale:'in the channel above Whalefall',jelly:'inside Moonbell Drift',lantern:'in the waters around the Orrery'
+      dolphin:'just under the surface of the reef. They come to a ping',turtle:'among the kelp in Lantern Grove',whale:'in the channel above Whalefall',jelly:'inside Moonbell Drift',lantern:'in the waters around the Orrery'
     }
     const watch=known&&this.actions.observe(this.specimen)
     const follow=this.survey.tracking===this.specimen?'Stop tracking':known?'Track again':this.specimen==='aster'?'Track call':'Track signal'
     byId('log-entry').innerHTML='<div class="entry-title"><h2>'+(known?data.name:'Unidentified contact')+'</h2>'+
       (watch?button('observe','Observe','camera'):button('follow',follow,'route'))+'</div><p>'+
-      (known?data.note+(this.specimen==='aster'?' The matching hull finish is now in the pause menu.':''):
+      (known?data.note+(this.specimen==='aster'?' The matching hull finish is now in the pause menu.':this.specimen==='dolphin'?this.friendship():''):
         'Look '+waters[this.specimen]+'. Ping within '+SPECIES_RANGE+' m to record a sighting.')+'</p>'
   }
 }

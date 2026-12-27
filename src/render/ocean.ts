@@ -95,6 +95,8 @@ export class Ocean {
     cameraAxis: { value: new Vector3() }, hull: { value: new Vector3() }, forward: { value: new Vector3(0,0,-1) },
     rightWing: { value: new Vector3(1,0,0) }, lamps: { value: 1 }, pulse: { value: new Vector3() },
     lensTarget: { value: new Vector4(0,0,0,0) },
+    // Where animals broke the surface: x, z, age and strength.
+    splashes: { value: Array.from({length:4},()=>new Vector4()) },
     radius: { value: -1 }, chorus: { value: 0 }, night: { value: 0 },
     pools: { value: [new Vector4(),new Vector4()] }, lights: { value: [new Color(),new Color()] },
     waterTint: { value: new Vector4() }
@@ -137,7 +139,8 @@ export class Ocean {
       vertexColors: true,
       uniforms: {
         ...this.uniforms, base: { value: rgb(opts.color ?? 0xffffff) }, gloss: { value: opts.gloss ?? .08 },
-        emission: { value: opts.emission ?? 0 }, decal: { value: opts.decal ?? null }
+        emission: { value: opts.emission ?? 0 }, decal: { value: opts.decal ?? null },
+        pose: { value: new Vector4() }
       },
       side: opts.double ? DoubleSide : FrontSide,
       transparent: !!opts.transparent, depthWrite: !opts.transparent
