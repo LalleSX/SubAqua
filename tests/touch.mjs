@@ -37,7 +37,8 @@ await play(async ({page,snap})=>{
   // Continue in the channel with one thumb and use the actual sonar button.
   await touch('touchStart',center)
   await touch('touchMove',{...center,y:center.y-41})
-  await wait(()=>!document.getElementById('prompt').hidden)
+  // The teapot beside the channel can come within reach on the way.
+  await wait(()=>!document.getElementById('prompt').hidden&&document.querySelector('#prompt span').textContent==='Scan Coral Arch')
   await touch('touchEnd')
   await snap(dir+'/approach')
   await tap('.touch [data-action=sonar]')

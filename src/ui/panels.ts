@@ -19,9 +19,10 @@ import { emblem } from './research-emblems.ts'
 import { currentReading, phaseNames, phases, grounds, patterns, tideKey, feedingRange, Tide, type Ground, type Phase } from '../world/tides.ts'
 import { tidePlot } from './tide-plot.ts'
 import { COMET_GOAL, streamIds, streams, streamStars, type StreamId } from '../world/slipstreams.ts'
+import type { KeepsakeId } from '../world/keepsakes.ts'
 import './panels.css'
 
-type Page = 'pause'|'map'|'log'|'help'|'confirm'|'picture'|'wreck'|'album'|'print'|'research'|'portfolio'|'tides'|'streams'
+type Page = 'pause'|'map'|'log'|'help'|'confirm'|'picture'|'wreck'|'album'|'print'|'research'|'portfolio'|'tides'|'streams'|'keepsakes'
 type PanelActions = {
   onPause: (paused:boolean)=>void
   onChange: ()=>void
@@ -31,6 +32,8 @@ type PanelActions = {
   study:(id:Study|null)=>void
   planDive:(phase:Phase,ground?:Ground)=>void
   run:(id:StreamId)=>void
+  exhibit:(view:HTMLCanvasElement,id:KeepsakeId,yaw:number,known:boolean)=>void
+  handle:(id:KeepsakeId)=>void
   camera:(id?:Subject)=>void
   canFocus:(id:Subject)=>boolean
   helm:()=>void
@@ -51,15 +54,15 @@ const button=(id:string,title:string,symbol?:string,style='')=>'<button class="'
 const two=(n:number)=>String(n).padStart(2,'0')
 const indexOf=(speciesKey:Species)=>Object.keys(species).indexOf(speciesKey)
 const legend = [
-  ['Y','Tide table'],['O','Slipstreams'],
+  ['Y','Tide table'],['O','Slipstreams'],['U','Keepsakes'],
   ['T','Wildlife camera'],['F','Capture in camera'],['X','Ping in camera'],['G','Find a subject in camera'],
   ['W S','Forward / reverse'],['A D','Turn left / right'],['Q E','Dive / rise'],['Shift','Boost'],['Drag','Steer and pitch'],['I K','Pitch up / down'],['R','Level out'],['Scroll','Zoom'],
-  ['Right drag','Orbit camera'],['G','Face waypoint'],['F','Sonar and scan'],['L','Headlights'],['C','Change view'],['M','Dive chart'],['J','Field log'],['V','Sound'],['N','Day / night'],['H','Hide instruments'],['P','Save a photo'],['Esc','Pause / resume']
+  ['Right drag','Orbit camera'],['G','Face waypoint'],['F','Sonar, scan, recover'],['L','Headlights'],['C','Change view'],['M','Dive chart'],['J','Field log'],['V','Sound'],['N','Day / night'],['H','Hide instruments'],['P','Save a photo'],['Esc','Pause / resume']
 ]
 const controllerLegend=[
   ['R3','Wildlife camera'],['A','Capture in camera'],['L3','Ping in camera'],['LB','Find a subject in camera'],
   ['Left stick','Thrust and steer'],['Right stick','Steer and pitch'],['LT RT','Dive / rise'],['RB','Boost'],
-  ['LB','Face waypoint'],['A','Sonar and scan'],['B','Level out'],['X','Headlights'],['Y','Change view'],
+  ['LB','Face waypoint'],['A','Sonar, scan, recover'],['B','Level out'],['X','Headlights'],['Y','Change view'],
   ['←','Dive chart'],['→','Field log'],['↑','Hide instruments'],['↓','Day / night'],['Menu','Pause / resume'],
   ['Select','Controls'],['D-pad','Navigate menus']
 ]
@@ -76,6 +79,9 @@ export class Panels {
   private phase:Phase='flood'
   private ground:Ground='shoal'
   private stream:StreamId='arch'
+  private keepsake:KeepsakeId='teapot'
+  private yaw=0
+  private turntable=0
   private pilot:Pilot
   private survey:Survey
   private sub:Kestrel
@@ -110,6 +116,12 @@ export class Panels {
         this.stream=id.slice(7) as StreamId
         this.streamTable()
         this.content.querySelector<HTMLButtonElement>('[data-id="'+id+'"]')!.focus({preventScroll:true})
+        return
+      }
+      if(id.startsWith('keepsake-')) {
+        this.keepsake=id.slice(9) as KeepsakeId
+        this.keepsakeDetail()
+        if(this.survey.keepsakes.found.has(this.keepsake))actions.handle(this.keepsake)
         return
       }
       if(id.startsWith('site-')) {
@@ -157,7 +169,22 @@ export class Panels {
         case 'resume':this.dialog.close();return
         case 'input-guide':this.gamepadHelp=!this.gamepadHelp;break
         case 'pause':case 'log':case 'help':case 'map':case 'confirm':case 'wreck':case 'album':case 'print':case 'research':case 'portfolio': this.open(id);return
-        case 'tides':case 'streams':this.open(id);return
+        case 'tides':case 'streams':case 'keepsakes':this.open(id);return
+        case 'dash': {
+          const c=this.survey.keepsakes
+          c.dash=c.dash===this.keepsake?null:this.keepsake
+          actions.onChange()
+          this.keepsakeDetail()
+          this.content.querySelector<HTMLButtonElement>('[data-id=dash]')!.focus()
+          return
+        }
+        case 'near':
+          actions.helm()
+          this.survey.tracking=null
+          this.survey.target=this.survey.keepsakes.listed.find(k=>k.id===this.keepsake)!.near
+          actions.onChange()
+          this.dialog.close()
+          return
         case 'track-gate':
           actions.helm()
           this.survey.streams.course=this.stream
@@ -292,6 +319,13 @@ export class Panels {
       const range=(id:StreamId)=>streams[id].rings[0].position.distanceTo(p)
       this.stream=slip.active??slip.course??slip.again??[...streamIds].sort((a,b)=>range(a)-range(b))[0]
     }
+    const {keepsakes}=this.survey, fresh=page==='keepsakes'&&keepsakes.unread
+    if(page==='keepsakes') {
+      this.keepsake=keepsakes.unread??[...keepsakes.found].at(-1)??'teapot'
+      this.yaw=.5
+      keepsakes.unread=null
+      byId('new').hidden=true
+    }
     if(page==='help')this.gamepadHelp=document.documentElement.classList.contains('controller')
     if(page==='map') {
       this.room=undefined
@@ -324,6 +358,7 @@ export class Panels {
       this.dialog.showModal()
     } else byId('panel-title').focus()
     this.dialog.scrollTop=0
+    if(fresh)this.actions.handle(fresh)
   }
 
   private header(title:string,overline:string) {
@@ -341,6 +376,8 @@ export class Panels {
           '<div class="panel-row">'+button('map','Dive chart','map')+button('log','Field log','log')+'</div>'+
           '<div class="panel-row">'+button('tides','Tides · '+phaseNames[tide.phase],'tides')+
           button('streams','Slipstreams'+(survey.streams.stars?' · '+survey.streams.stars+' ★':''),'rings')+'</div>'+
+          '<div class="panel-row">'+button('research','Research','route')+
+          button('keepsakes','Keepsakes'+(survey.keepsakes.found.size?' · '+survey.keepsakes.found.size+' / '+survey.keepsakes.listed.length:''),'glint')+'</div>'+
           '<div class="settings">'+
           this.paintOptions()+
           '<label>Graphics<select aria-label="Graphics quality">'+['high','balanced','low'].map(m=>'<option value="'+m+'"'+(m===a.quality()?' selected':'')+'>'+m[0].toUpperCase()+m.slice(1)+'</option>').join('')+'</select></label>'+
@@ -355,7 +392,7 @@ export class Panels {
         break
       case 'confirm':
         this.content.innerHTML=this.header('Reset expedition?','Start over')+
-          '<p>This clears surveyed sites, research, tide observations, slipstream runs, wreck records, photographs, wildlife entries, unlocks and dive statistics on this device.</p>'+
+          '<p>This clears surveyed sites, research, tide observations, slipstream runs, keepsakes, wreck records, photographs, wildlife entries, unlocks and dive statistics on this device.</p>'+
           '<div class="panel-row">'+button('pause','Keep my log',undefined,'primary')+button('reset','Reset expedition',undefined,'danger')+'</div>'
         break
       case 'help':
@@ -370,6 +407,7 @@ export class Panels {
         break
       case 'tides':this.tideTable();break
       case 'streams':this.streamTable();break
+      case 'keepsakes':this.keepsakePage();break
       case 'map':{
         const view=chartView(this.pilot.position)
         this.content.innerHTML=this.header('Dive chart',survey.found.size+' of '+sites.length+' sites surveyed')+
@@ -460,13 +498,57 @@ export class Panels {
           this.song()+
           '<div class="stats"><span>'+survey.found.size+' / '+sites.length+' sites</span><span>'+Math.round(this.pilot.travel)+' m traveled</span><span>'+this.pilot.deepest.toFixed(1)+' m deepest</span></div>'+
           '<div class="panel-row">'+button('map','Site notes','map')+
-          button('album','Album','camera')+
+          button('album','Album','camera')+button('keepsakes','Keepsakes','glint')+
           (survey.rooms.size||survey.found.has(titanic.id)?button('wreck','Wreck log','depth'):'')+
           button('resume','Resume dive','play','primary')+'</div>'
         this.logDetail()
         break
       }
     }
+  }
+
+  private keepsakePage() {
+    const c=this.survey.keepsakes, {found,listed,complete}=c
+    this.content.innerHTML=this.header('Keepsakes','From the Marigold · '+found.size+' / '+listed.length)+
+      '<div class="keep-body"><canvas id="exhibit" width="440" height="440" role="img"></canvas><section id="keepsake" aria-live="polite"></section></div>'+
+      '<div class="shelf">'+listed.map((k,i)=>'<button class="tile" data-id="keepsake-'+k.id+'" aria-label="'+
+        (found.has(k.id)?k.name:'Missing keepsake '+(i+1))+'"><canvas width="108" height="108"></canvas></button>').join('')+'</div>'+
+      '<div class="survey-status"><span>'+(complete?'Everything is home.':c.adrift[0].id==='bottle'?'One more thing has turned up.':
+        'Ping and watch for a glint, or stop beside the dolphins and let them lead.')+'</span>'+
+        '<span>'+icon(complete?'check':'lock')+'Marigold hull'+(complete?' unlocked':'')+'</span></div>'+
+      '<div class="panel-row">'+button('log','Field log','log')+button('resume','Resume dive','play','primary')+'</div>'
+    for(const [i,view] of this.content.querySelectorAll<HTMLCanvasElement>('.shelf canvas').entries())
+      this.actions.exhibit(view,listed[i].id,.5,found.has(listed[i].id))
+    this.keepsakeDetail()
+  }
+  private keepsakeDetail() {
+    const c=this.survey.keepsakes, index=c.listed.findIndex(k=>k.id===this.keepsake), item=c.listed[index]
+    const known=c.found.has(item.id), riding=c.dash===item.id
+    for(const tile of this.content.querySelectorAll('.shelf button'))
+      tile.setAttribute('aria-pressed',String(tile.getAttribute('data-id')==='keepsake-'+item.id))
+    byId('exhibit').ariaLabel=known?item.name:'Outline of a missing keepsake'
+    byId('keepsake').innerHTML='<div class="overline">'+(known?item.owner:'Still out there')+'</div>'+
+      '<h2>'+(known?item.name:'Keepsake '+two(index+1))+'</h2><p>'+(known?item.note:item.hint)+'</p><div class="panel-row">'+
+      (known?'<button data-id="dash" aria-pressed="'+riding+'">'+icon(riding?'check':'helm')+(riding?'On the dash':'Put on the dash')+'</button>':
+        button('near','Set course to '+sites.find(s=>s.id===item.near)!.name,'route'))+'</div>'
+    this.exhibit(item.id,known)
+  }
+  /** Turns slowly on its own. Drag to look at the other side. */
+  private exhibit(id:KeepsakeId,known:boolean) {
+    cancelAnimationFrame(this.turntable)
+    const view=byId<HTMLCanvasElement>('exhibit'), pace=matchMedia('(prefers-reduced-motion: reduce)').matches?0:.55
+    let last=performance.now(), drawn=NaN, held=false
+    view.onpointerdown=e=>{held=true;view.setPointerCapture(e.pointerId)}
+    view.onpointermove=e=>{if(held)this.yaw+=e.movementX*.012}
+    view.onlostpointercapture=()=>{held=false}
+    const turn=(now:number)=>{
+      if(!held)this.yaw+=pace*Math.min(.1,Math.max(0,now-last)/1000)
+      last=now
+      if(this.yaw!==drawn)this.actions.exhibit(view,id,this.yaw,known)
+      drawn=this.yaw
+      this.turntable=requestAnimationFrame(next=>{if(this.dialog.open&&view.isConnected)turn(next)})
+    }
+    turn(last)
   }
 
   private streamTable() {

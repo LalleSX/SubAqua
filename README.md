@@ -1,6 +1,6 @@
 # SubAqua
 
-Pilot **Kestrel 07** from a shallow coral channel down into the Midnight Rift. Follow the moving schools, swim under a stone arch, visit a sunken research ship, ride the fast currents, race a pod of dolphins and listen to the music hidden in eight survey sites. There is no timer, oxygen meter or penalty for exploring off course.
+Pilot **Kestrel 07** from a shallow coral channel down into the Midnight Rift. Follow the moving schools, swim under a stone arch, visit a sunken research ship, ride the fast currents, race a pod of dolphins, bring home what a lost crew left behind and listen to the music hidden in eight survey sites. There is no timer, oxygen meter or penalty for exploring off course.
 
 ## Start a dive
 
@@ -64,6 +64,16 @@ Hold **Shift** near them and they race at your bow, swapping sides and rolling o
 
 They stay near the surface to breathe, so they turn back when you dive past 62 m. They also keep away from research assignments and the Titanic cable. After you have raced **500 m** together they give you a name, a whistle based on the first reef site you scanned. From then on, a ping anywhere in the shallows brings them to you.
 
+They also know where things have sunk. Stop and let them circle you for a few seconds, and they set off toward the nearest [keepsake](#keepsakes) they can reach. Follow them. They wait for you if you fall behind and circle the spot once you are close.
+
+## Keepsakes
+
+The crew of the *Marigold* left in a hurry, and the current carried eleven of their belongings across the reef. Ping with **F** and anything lost within **64 m** rings out and glints for a few seconds. A gold star marks it on the sonar. Hover within **5.5 m** and press **F** again to bring it aboard.
+
+Press **J** right after a find to read its story, or open **Keepsakes** at any time with **U**, from the field log or from the pause menu. Drag a find to turn it around. Missing ones appear as an outline with a hint, and **Set course** marks the nearest site. The first find goes on Kestrel's dash, where you can see it in the pilot view (**C**). Choose **Put on the dash** to swap it for another.
+
+Some of them lie deeper than the dolphins can dive. Bring home everything the crew lost to unlock the **Marigold** hull in the pause menu.
+
 ## Photograph wildlife
 
 Press **T**, click the camera or press the right stick to open the viewfinder. Aim by hand or press **G** to frame a nearby animal. Press it again to cycle through nearby species or return to free aim if only one is in sight. Center the subject, adjust your distance and let Kestrel settle. The stars show the current shot's rating. **F** takes the portrait. Press **T** again to return to the helm.
@@ -125,7 +135,7 @@ Open **Wreck log** on the Titanic chart or in the field log. Select a numbered r
 | Boost | Hold Shift | Hold RB |
 | Face waypoint / observe / ride or stop cable / run again | G or click the diamond | LB |
 | Level out | R | B |
-| Sonar | F or click the radar | A |
+| Sonar / recover a keepsake | F or click the radar | A |
 | Wildlife camera | T | Press right stick (R3) |
 | Find subject / capture in camera | G / F | LB / A |
 | Ping in camera | X | Press left stick (L3) |
@@ -134,6 +144,7 @@ Open **Wreck log** on the Titanic chart or in the field log. Select a numbered r
 | Dive chart / field log | M / J | D-pad left / right |
 | Tide table | Y or click the current reading | Menu → Tides |
 | Slipstreams | O | Menu → Slipstreams |
+| Keepsakes | U | Menu → Keepsakes |
 | Day / night | N | D-pad down |
 | Hide or restore instruments | H | D-pad up |
 | Pause and settings | Esc | Menu |
@@ -188,7 +199,7 @@ If motion is choppy, lower **Graphics** in the pause menu. Software WebGL render
 
 | Command | Coverage |
 | --- | --- |
-| `npm run test:ui` | Keyboard, mouse, fullscreen pointer grab, simulated multi-touch and gamepad, responsive menus, wildlife tracking, audio, storage, graphics recovery, reef research, free drift, all 12 tide observations, slipstream runs and echoes, the dolphin pod, the cable ride, portraits, both photo prints, Titanic survey and hull unlocks |
+| `npm run test:ui` | Keyboard, mouse, fullscreen pointer grab, simulated multi-touch and gamepad, responsive menus, wildlife tracking, audio, storage, graphics recovery, reef research, free drift, all 12 tide observations, slipstream runs and echoes, the dolphin pod, keepsakes, the cable ride, portraits, both photo prints, Titanic survey and hull unlocks |
 | `npm run test:render` | Day and night at 33 viewpoints, checking all four tides, surface peeks, steep descents, research encounters, blackwater wildlife, wreck interiors, WebGL errors and invalid colour values on HDR targets |
 | `npm run test:offline` | Standalone file with networking disabled, sonar, photo downloads, replacement and reloading a save. Run the build first. |
 | `npm run playtest` | A real-time voyage using the helm, chart and sonar. It visits sites 01–08, records all ten species and checks the final reward. |

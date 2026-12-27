@@ -2,12 +2,20 @@ import { CanvasTexture, Group, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeome
 import { type Finish, Model, type XYZ } from './model.ts'
 import type { Ocean } from './ocean.ts'
 import { seabed } from '../world/chart.ts'
-import { clamp, DEG, TAU } from '../world/math.ts'
+import { clamp, damp, DEG, TAU } from '../world/math.ts'
 import type { Pilot } from '../world/navigation.ts'
+import type { KeepsakeId } from '../world/keepsakes.ts'
+import { buildKeepsake, dryKit } from './keepsake-models.ts'
 
 const ring=(t:number,r:number,z:number):XYZ=>{
   const curve=(x:number)=>Math.sign(x)*Math.abs(x)**.72
   return [curve(Math.cos(t))*r,curve(Math.sin(t))*r+.032,z]
+}
+
+// Size, then a turn toward the seat. Wide things sit smaller, tall things lower the view least.
+const poses:Partial<Record<KeepsakeId,[scale:number,turn:number]>>={
+  teapot:[.15,-.5],spyglass:[.14,.45],mug:[.2,.5],compass:[.14,.1],collar:[.17,.3],whale:[.14,-2.5],
+  music:[.14,.4],helmet:[.13,.35],gramophone:[.125,.5],bell:[.145,.3],camera:[.15,.4],bottle:[.15,.3]
 }
 
 /**
@@ -20,6 +28,13 @@ export class Cockpit {
   private panel=document.createElement('canvas')
   private screen:CanvasTexture
   private last=-1
+  private shelf=new Group()
+  private charm?:Group
+  private riding:KeepsakeId|null=null
+  private kit?:ReturnType<typeof dryKit>
+  private sway=0
+  private nod=0
+  private speed=0
   constructor(ocean:Ocean){
     const frame=new Model(), dash=new Model()
     const paint=ocean.material('machine',{gloss:.29})
@@ -78,12 +93,24 @@ export class Cockpit {
     this.screen.magFilter=LinearFilter
     const display=new Mesh(new PlaneGeometry(.61,.125),new MeshBasicMaterial({map:this.screen}))
     display.position.set(0,-.808,-.762)
-    this.console.add(display)
+    this.shelf.position.set(-.262,-.722,-.885)
+    this.console.add(display,this.shelf)
     this.root.add(this.console)
     this.root.name='Kestrel · pilot station'
     ocean.dynamic.add(this.root)
   }
-  update(ocean:Ocean,pilot:Pilot,lamps:boolean,dt:number,time:number) {
+  private seat(ocean:Ocean,id:KeepsakeId|null) {
+    if(id===this.riding)return
+    this.riding=id
+    this.shelf.clear()
+    this.charm=undefined
+    if(!id)return
+    this.kit??=dryKit(ocean)
+    this.charm=buildKeepsake(id,this.kit)
+    this.charm.scale.setScalar(poses[id]![0])
+    this.shelf.add(this.charm)
+  }
+  update(ocean:Ocean,pilot:Pilot,lamps:boolean,dt:number,time:number,charm:KeepsakeId|null) {
     const camera=ocean.camera
     const span=Math.tan(camera.fov*DEG*.5)
     this.root.position.copy(camera.position)
@@ -94,6 +121,16 @@ export class Cockpit {
     const size=Math.min(1.17,ratio/1.18)
     this.console.scale.set(size/ratio,size,1)
     this.console.position.y= -.761+size*.875
+    this.seat(ocean,charm)
+    // The console is stretched to fit the window. Undo that before turning the charm.
+    this.shelf.scale.z=span*size
+    if(this.charm) {
+      const surge=dt?(pilot.speed-this.speed)/dt:0
+      this.speed=pilot.speed
+      this.sway=damp(this.sway,clamp(pilot.turn*.16,-.2,.2)+.012*Math.sin(time*1.7),5,dt)
+      this.nod=damp(this.nod,clamp(surge*.016,-.16,.16),6,dt)
+      this.charm.rotation.set(this.nod,poses[this.riding!]![1],this.sway,'ZXY')
+    }
     if(!dt||time-this.last>.075) {
       this.last=time
       this.drawPanel(pilot,lamps,time)

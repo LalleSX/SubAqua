@@ -7,6 +7,7 @@ import { bearing, OBSERVE_RANGE, seabed } from '../world/chart.ts'
 import type { Bathymetry, Pilot } from '../world/navigation.ts'
 import type { Survey } from '../survey.ts'
 import { COMET_GOAL } from '../world/slipstreams.ts'
+import type { KeepsakeId } from '../world/keepsakes.ts'
 
 export const finishes=[
   {id:'sunbeam',name:'Sunbeam',body:0xffac07,pods:0xffc117,trim:0xe57902},
@@ -17,10 +18,11 @@ export const finishes=[
   {id:'liner',name:'Liner',body:0x091427,pods:0xf7a644,trim:0xffbe47},
   {id:'prism',name:'Prism',body:0x6233aa,pods:0x32ffe1,trim:0xfc86db},
   {id:'neap',name:'Neap',body:0x062b86,pods:0x0adebc,trim:0xff7049},
-  {id:'comet',name:'Comet',body:0x11143f,pods:0xc4f1ff,trim:0x2fd3f5}
+  {id:'comet',name:'Comet',body:0x11143f,pods:0xc4f1ff,trim:0x2fd3f5},
+  {id:'marigold',name:'Marigold',body:0xf47b0c,pods:0x1f7a4a,trim:0xfff0c9}
 ]
 // Hull patterns compiled into the body's shader.
-const patterns={LINER:'liner',PRISM:'prism',NEAP:'neap',COMET:'comet'}
+const patterns={LINER:'liner',PRISM:'prism',NEAP:'neap',COMET:'comet',MARIGOLD:'marigold'}
 
 export function finishGoal(id:string,survey?:Survey) {
   if(id==='aster'&&!survey?.animals.has('aster'))return 'Follow the final call to unlock this finish'
@@ -28,6 +30,7 @@ export function finishGoal(id:string,survey?:Survey) {
   if(id==='prism'&&!survey?.prism)return 'Take three different three-star portraits to unlock Prism'
   if(id==='neap'&&!survey?.tide.complete)return 'Log each feeding ground on all four tides to unlock Neap'
   if(id==='comet'&&!survey?.streams.comet)return 'Earn '+COMET_GOAL+' stars in the slipstreams to unlock Comet'
+  if(id==='marigold'&&!survey?.keepsakes.complete)return 'Bring home everything the crew lost to unlock Marigold'
 }
 
 // Model space keeps the gilt stripe level with the hull as the sub banks
@@ -72,6 +75,27 @@ const livery=`
     paint=mix(paint,mix(vec3(.05,.52,1.),vec3(.62,1.,1.),tail*tail),strand*tail);
     paint=mix(paint,vec3(.86,1.,1.),max(heat,spark));
     glow+=1.5*strand*tail+.5*heat+1.6*spark+.24*fresnel;
+  #elif defined(MARIGOLD)
+    // Rows of petals open from the bow, each one tucked under the row ahead.
+    vec3 q=localPos;
+    float around=atan(q.x,q.y+.08)*2.2282;
+    float along=(q.z+2.3)*2.35;
+    float row=floor(along)-1., u=0., tip=0.;
+    for(int i=0;i<2;i++) {
+      u=fract(around+.5*mod(row,2.))*2.-1.;
+      tip=row+1.+.78*sqrt(max(0.,1.-u*u))-along;
+      if(tip>0.)break;
+      row+=1.;
+    }
+    float vein=.5+.5*cos(u*19.);
+    float shade=smoothstep(0.,1.15,tip);
+    paint=mix(vec3(1.,.70,.10),vec3(.93,.31,.02),shade);
+    paint=mix(paint,vec3(.50,.09,.02),smoothstep(.72,1.5,tip)*.8);
+    paint*=.93+.1*vein*(1.-shade);
+    float edge=max(.02,.7*fwidth(along));
+    float rim=1.-smoothstep(.05,.05+edge*1.6,tip);
+    paint=mix(paint,vec3(1.,.93,.55),rim*(1.-smoothstep(.3,.8,edge)));
+    glow+=.16*rim+.1*fresnel;
   #else
   if(emission>0.) {
     vec3 q=localPos;
@@ -236,6 +260,8 @@ export class Kestrel {
   cockpit?: Cockpit
   lights = true
   reveal = 1
+  /** The keepsake on the dash. */
+  charm: KeepsakeId|null = null
   private arm = 1
   private clearance = 0
   private tight = false
@@ -391,7 +417,7 @@ export class Kestrel {
     if(this.inCabin) {
       this.cockpit??=new Cockpit(ocean)
       this.cockpit.root.visible=true
-      this.cockpit.update(ocean,pilot,this.lights,dt,time)
+      this.cockpit.update(ocean,pilot,this.lights,dt,time,this.charm)
     } else if(this.cockpit) this.cockpit.root.visible=false
     this.lastHeading = angle
     camera.updateMatrixWorld()

@@ -2,6 +2,7 @@ import { CatmullRomCurve3, Vector3 } from 'three'
 import { inChart, PING_RANGE, PING_SPEED, seabed } from './chart.ts'
 import { clamp, damp, ease, mix, random, smooth, TAU, wrapAngle } from './math.ts'
 import type { Bathymetry, Pilot } from './navigation.ts'
+import type { Keepsake, Keepsakes } from './keepsakes.ts'
 
 // Cruising past is not enough to catch their eye. A boost or fast water is.
 export const JOIN_SPEED=8.6
@@ -12,10 +13,12 @@ export const NAME_DISTANCE=500
 const CEILING=-.85
 const GRAVITY=9.8
 const STEP=2
+/** Close enough to a find to circle it instead of leading on. */
+const REVEAL=17
 
-export type PodEvent='meet'|'join'|'answer'|'named'
+export type PodEvent='meet'|'join'|'answer'|'named'|'lead'|'beckon'
 export type Splash={position:Vector3,force:number,out:boolean}
-type Mood='roam'|'come'|'ride'|'play'
+type Mood='roam'|'come'|'ride'|'play'|'lead'
 type Act='swim'|'gather'|'sink'|'launch'|'air'|'plunge'
 type Slot=[right:number,up:number,ahead:number]
 
@@ -117,6 +120,10 @@ export class Pod {
   private shuffle=6
   private encore=0
   private turnabout=1
+  private quarry?:Keepsake
+  private closest=Infinity
+  private patience=0
+  private hail=0
   private rng=random(5021)
 
   get named() { return this.ridden>=NAME_DISTANCE }
@@ -196,7 +203,19 @@ export class Pod {
     }
   }
 
-  step(dt:number,pilot:Pilot,floor:Bathymetry,eye:Vector3,open=true,view=pilot.heading):PodEvent[] {
+  /** They have seen everything that ever sank here, and like to show it off. */
+  private show(p:Vector3,lost?:Keepsakes) {
+    const quarry=lost?.nearest(p,Infinity,POD_FLOOR)
+    if(!quarry)return false
+    this.quarry=quarry
+    this.change('lead')
+    this.closest=Infinity
+    this.patience=0
+    this.hail=5
+    return true
+  }
+
+  step(dt:number,pilot:Pilot,floor:Bathymetry,eye:Vector3,open=true,view=pilot.heading,lost?:Keepsakes):PodEvent[] {
     const events:PodEvent[]=[], p=pilot.position
     this.splashes.length=0
     if(!this.route) {
@@ -216,10 +235,26 @@ export class Pod {
       if(welcome&&range<JOIN_RANGE&&speed>JOIN_SPEED)this.change('ride')
       else if(welcome&&range>114&&this.away>45)this.arrive(p,98,120)
     } else if(!welcome||range>84&&this.mood!=='come'||this.mood==='come'&&this.spell>24)this.change('roam')
-    else if(this.mood==='ride') {
+    else if(this.mood==='lead') {
+      const gap=this.quarry!.position.distanceTo(p)
+      // With the camera out they come back to pose instead.
+      if(!lost)this.change('play')
+      else if(!lost.adrift.includes(this.quarry!)) {
+        this.change('play')
+        this.cheer()
+      } else if(gap<this.closest-2||gap<8) {
+        this.closest=gap
+        this.patience=0
+      } else if((this.patience+=dt)>22)this.change('roam')
+      else if((this.hail-=dt)<0) {
+        this.hail=6
+        events.push('beckon')
+      }
+    } else if(this.mood==='ride') {
       if(this.still>1.4)this.change('play')
     } else if(speed>6.4&&(this.mood==='play'||range<16))this.change('ride')
     else if(this.mood==='come'&&range<11)this.change('play')
+    else if(this.mood==='play'&&this.spell>9&&!pilot.peek&&this.show(p,lost))events.push('lead')
     else if(this.mood==='play'&&this.spell>30&&!pilot.peek)this.change('roam')
 
     if(!this.joined&&this.mood!=='roam'&&nearest<11) {
@@ -227,7 +262,7 @@ export class Pod {
       events.push(this.met?'join':'meet')
       this.met=true
     } else if(this.mood==='roam'&&nearest>24)this.joined=false
-    if(this.joined&&this.mood==='ride') {
+    if(this.joined&&(this.mood==='ride'||this.mood==='lead')) {
       const named=this.named
       this.ridden+=speed*dt
       if(!named&&this.named)events.push('named')
@@ -352,6 +387,26 @@ export class Pod {
           want.subVectors(target,p).multiplyScalar(1.7).add(pilot.velocity)
           want.clampLength(0,Math.max(12.5,pilot.speed*1.3+5))
           steer(4.4)
+        } else if(mood==='lead') {
+          const boat=pilot.position, find=this.quarry!.position
+          const gap=Math.hypot(find.x-boat.x,find.z-boat.z), a=d.phase*TAU+time*(index===4?-1.1:.9)
+          if(gap<REVEAL) {
+            const r=3.2+.4*d.slot
+            target.set(Math.cos(a)*r,2.1+.5*d.slot+sway*.5,Math.sin(a)*r).add(find)
+          } else {
+            // One goes first and the rest string out behind, never out of sight.
+            const lead=Math.min(gap,13+pilot.speed*.55-1.5*d.slot)/gap, wide=(d.slot%2?1:-1)*(.6+.6*d.slot)
+            target.set(boat.x+(find.x-boat.x)*lead-(find.z-boat.z)/gap*wide+Math.cos(a)*1.7,
+              mix(find.y+2.5,Math.max(find.y+2.5,-5.5),smooth(REVEAL,46,gap))+sway*.8,
+              boat.z+(find.z-boat.z)*lead+(find.x-boat.x)/gap*wide+Math.sin(a)*1.7)
+          }
+          for(let i=0;i<7&&target.y<-2&&floor.blocked(target,1.1);i++)target.y+=1.5
+          want.subVectors(target,p).multiplyScalar(1.5)
+          if(gap>=REVEAL)want.add(pilot.velocity)
+          want.clampLength(0,Math.max(10,pilot.speed*1.3+5))
+          steer(3.2)
+          // Waiting looks like waiting. They turn and look back at the boat.
+          return Math.atan2(boat.x-p.x,p.z-boat.z)
         } else if(mood==='play') {
           if(index===Math.floor(time/9)%4&&this.spell>2) {
             // Hang in front of the canopy, nodding.
@@ -410,6 +465,7 @@ export class Pod {
     this.met=data?.met===true
     this.ridden=Number.isFinite(data?.ridden)?Math.max(0,data!.ridden as number):0
     this.joined=false
+    this.quarry=undefined
     this.reply=0
     if(this.route)this.change('roam')
   }

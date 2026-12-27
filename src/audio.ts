@@ -1,11 +1,29 @@
 import { clamp, smooth } from './world/math.ts'
 import { songSites } from './world/chart.ts'
 import { streamNote, type StreamId } from './world/slipstreams.ts'
+import type { KeepsakeId } from './world/keepsakes.ts'
 import pressureSound from './sounds/pressure.ogg?no-inline'
 import hullSound from './sounds/hull.ogg?no-inline'
 
 export const PHRASE_TIME=1.18
 const hz=(semitone:number)=>220*2**(semitone/12)
+
+type Strike=[note:number,wait:number,length:number,volume:number,overtone?:number]
+// What each keepsake sounds like in the hand: enamel, brass, wood, leather and glass.
+const strikes:Record<KeepsakeId,Strike[]>={
+  teapot:[[31,0,.5,.1,2.71],[36,.11,.42,.07,2.71],[31,.2,.6,.05,2.71]],
+  spyglass:[[19,0,.05,.12,4.2],[22,.09,.05,.12,4.2],[26,.18,.07,.13,4.2],[38,.3,.9,.05,2.76]],
+  mug:[[19,0,.7,.1,3.3],[16,.24,.7,.1,3.3],[14,.48,1.1,.11,3.3]],
+  compass:[[43,0,.05,.07],[41,.16,.05,.06],[43,.32,.05,.05],[31,.5,1.3,.07,2.76]],
+  collar:[[45,0,.32,.05,1.52],[47,.07,.3,.045,1.52],[45,.15,.34,.04,1.52],[48,.27,.7,.045,1.52]],
+  whale:[[7,0,.07,.13],[8,.12,.07,.12],[7,.24,.07,.11],[9,.36,.07,.1],[-5,.55,1.7,.13]],
+  music:[[33,0,1.1,.085,3],[38,.26,1.1,.085,3],[40,.52,1.9,.09,3]],
+  helmet:[[-7,0,.8,.2,2.32],[5,.02,.5,.07,2.76]],
+  gramophone:[[9,.08,.42,.075,3],[14,.36,.42,.075,3],[16,.64,.42,.08,3],[21,.92,1.6,.085,3]],
+  bell:[[7,0,3.6,.16,2.4],[19,0,2.6,.07,2.52],[-5,0,4.2,.08]],
+  camera:[[29,0,.045,.15],[13,.07,.08,.17],[41,.2,.9,.03]],
+  bottle:[[24,0,.09,.16],[43,.16,.8,.05,2.1],[36,.34,1.3,.05,2.1]]
+}
 
 // The three isolated hull sounds share one file, in order of intensity.
 const flexes=[[0,2],[2,4.5],[6.5,4]]
@@ -236,6 +254,28 @@ export class Hydrophone {
     for(let i=0;i<4;i++) {
       const base=310+Math.random()*520
       this.tone(base,base*1.7,.03*force,.1,.12+Math.random()*.4,.008,side)
+    }
+  }
+  /** A keepsake answers the ping, high and clear above everything else. */
+  glint(pan:number,level:number) {
+    const side=this.beside(pan)
+    if(!side)return
+    for(const [i,note] of [38,45,50].entries())this.tone(hz(note),hz(note)*1.001,.05*level,.9-.16*i,i*.075,.003,side)
+  }
+  /** Works in the paused menu too, where the reef itself is silent. */
+  handle(id:KeepsakeId) {
+    const ctx=this.context
+    if(!this.enabled||!ctx)return
+    let bus:GainNode|undefined
+    if(this.paused) {
+      this.stopPlayback()
+      bus=this.playback=ctx.createGain()
+      bus.gain.value=.42
+      bus.connect(ctx.destination)
+    }
+    for(const [note,wait,length,volume,overtone] of strikes[id]) {
+      this.tone(hz(note),hz(note)*.999,volume,length,wait,.004,bus)
+      if(overtone)this.tone(hz(note)*overtone,hz(note)*overtone,volume*.3,length*.45,wait,.003,bus)
     }
   }
   contact(speed:number) {

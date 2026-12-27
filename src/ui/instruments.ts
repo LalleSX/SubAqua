@@ -12,6 +12,7 @@ import { migration, studies, type Research } from '../world/research.ts'
 import { emblem } from './research-emblems.ts'
 import { currentReading, grounds, patterns, phaseNames } from '../world/tides.ts'
 import { streamIds, streams, type Slipstreams } from '../world/slipstreams.ts'
+import { GLINT_TIME, type Keepsake, type Keepsakes } from '../world/keepsakes.ts'
 import './hud.css'
 
 const aqua = '#70ffe8', gold = '#ffdb72'
@@ -190,6 +191,22 @@ function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:numbe
     const echo=survey.expanded&&survey.elapsed*PING_SPEED>survey.origin.distanceTo(a.position)
     ctx.fillStyle=a.id==='aster'?gold:survey.animals.has(a.id)?'#91ebe56b':echo?'#d3fffb':'#67ffe5ba'
     ctx.beginPath();ctx.arc(x,y,a.id==='aster'?8:echo?4.7:3.1,0,TAU);ctx.fill()
+  }
+  for(const item of survey.keepsakes.adrift) {
+    const age=survey.keepsakes.echo(item)
+    if(age<0)continue
+    const [x,y]=plot(item.position), r=11+5*Math.exp(-(age%1.5)*3)
+    ctx.save()
+    ctx.translate(x,y)
+    ctx.globalAlpha=1-smooth(GLINT_TIME-1.6,GLINT_TIME,age)
+    ctx.fillStyle=gold
+    ctx.beginPath()
+    for(let i=0;i<8;i++) {
+      const a=i*TAU/8, reach=i%2?r*.3:r
+      ctx.lineTo(Math.sin(a)*reach,-Math.cos(a)*reach)
+    }
+    ctx.fill()
+    ctx.restore()
   }
   if(deep) {
     const [x,y]=plot(deep.position)
@@ -411,6 +428,13 @@ export class Instruments {
     if(names.length||site||result.room) byId('new').hidden=false
   }
 
+  recovered({name}:Keepsake,{found,listed,complete}:Keepsakes) {
+    const open=document.documentElement.classList.contains('controller')?'D-pad right':matchMedia('(pointer:coarse)').matches?'Tap the book':'J'
+    if(complete)this.show(name,open+' to read the letter',6)
+    else this.show(name+' recovered',found.size+' / '+listed.length+' keepsakes · '+open+' to read its story',5)
+    byId('new').hidden=false
+  }
+
   update(pilot:Pilot,sub:Kestrel,survey:Survey,camera:PerspectiveCamera,animals:Sighting[],time:number,keys:Set<string>,deep?:Contact){
     if(this.root.hidden)return
     const p=pilot.position, tide=survey.tide
@@ -426,7 +450,8 @@ export class Instruments {
     const yaw=sub.viewHeading
     this.marker.classList.toggle('descent',!!descending)
     this.marker.classList.toggle('feeding',!!tide.course)
-    const inRange=!!((near||heard||inDrift(p.y,p.z)) && survey.charge===1)
+    const prize=survey.prize(p)
+    const inRange=!!prize||!!((near||heard||inDrift(p.y,p.z)) && survey.charge===1)
     const wildlife=deep&&!pilot.cableStop
     const again=!watch&&!descending&&!!survey.streams.again
     const ride=pilot.cableStop?'Stop cable':'Ride to '+pilot.nextStop+' m'
@@ -438,7 +463,7 @@ export class Instruments {
     const align=this.marker.querySelector('button')!
     const action=descending?ride:watch?'Observe '+species[watch].name:again?'Run again':'Face waypoint'
     if(align.ariaLabel!==action){align.ariaLabel=action;align.title=action+' · G'}
-    if(inRange) label(this.prompt.querySelector('span')!,heard?(target?.id==='aster'?'Identify the call':'Identify wildlife'):
+    if(inRange) label(this.prompt.querySelector('span')!,prize?'Recover '+prize.name.toLowerCase():heard?(target?.id==='aster'?'Identify the call':'Identify wildlife'):
       near?.id==='feeding'?'Log '+phaseNames[survey.tide.phase].toLowerCase()+' · '+near.name:
       near?'Scan '+near.name:pilot.cableStop?'Stop & ping':'Light the drift')
     if(!target) this.marker.hidden=true
