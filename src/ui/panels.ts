@@ -18,9 +18,10 @@ import { evidenceKey, migration, studies, studyIds, type Study } from '../world/
 import { emblem } from './research-emblems.ts'
 import { currentReading, phaseNames, phases, grounds, patterns, tideKey, feedingRange, Tide, type Ground, type Phase } from '../world/tides.ts'
 import { tidePlot } from './tide-plot.ts'
+import { COMET_GOAL, streamIds, streams, streamStars, type StreamId } from '../world/slipstreams.ts'
 import './panels.css'
 
-type Page = 'pause'|'map'|'log'|'help'|'confirm'|'picture'|'wreck'|'album'|'print'|'research'|'portfolio'|'tides'
+type Page = 'pause'|'map'|'log'|'help'|'confirm'|'picture'|'wreck'|'album'|'print'|'research'|'portfolio'|'tides'|'streams'
 type PanelActions = {
   onPause: (paused:boolean)=>void
   onChange: ()=>void
@@ -29,6 +30,7 @@ type PanelActions = {
   photoDive:()=>void
   study:(id:Study|null)=>void
   planDive:(phase:Phase,ground?:Ground)=>void
+  run:(id:StreamId)=>void
   camera:(id?:Subject)=>void
   canFocus:(id:Subject)=>boolean
   helm:()=>void
@@ -49,7 +51,7 @@ const button=(id:string,title:string,symbol?:string,style='')=>'<button class="'
 const two=(n:number)=>String(n).padStart(2,'0')
 const indexOf=(speciesKey:Species)=>Object.keys(species).indexOf(speciesKey)
 const legend = [
-  ['Y','Tide table'],
+  ['Y','Tide table'],['O','Slipstreams'],
   ['T','Wildlife camera'],['F','Capture in camera'],['X','Ping in camera'],['G','Find a subject in camera'],
   ['W S','Forward / reverse'],['A D','Turn left / right'],['Q E','Dive / rise'],['Shift','Boost'],['Drag','Steer and pitch'],['I K','Pitch up / down'],['R','Level out'],['Scroll','Zoom'],
   ['Right drag','Orbit camera'],['G','Face waypoint'],['F','Sonar and scan'],['L','Headlights'],['C','Change view'],['M','Dive chart'],['J','Field log'],['V','Sound'],['N','Day / night'],['H','Hide instruments'],['P','Save a photo'],['Esc','Pause / resume']
@@ -73,6 +75,7 @@ export class Panels {
   private study:Study='wheel'
   private phase:Phase='flood'
   private ground:Ground='shoal'
+  private stream:StreamId='arch'
   private pilot:Pilot
   private survey:Survey
   private sub:Kestrel
@@ -100,6 +103,12 @@ export class Panels {
         if(id.startsWith('phase-'))this.phase=id.slice(6) as Phase
         else this.ground=id.slice(7) as Ground
         this.tideTable()
+        this.content.querySelector<HTMLButtonElement>('[data-id="'+id+'"]')!.focus({preventScroll:true})
+        return
+      }
+      if(id.startsWith('stream-')) {
+        this.stream=id.slice(7) as StreamId
+        this.streamTable()
         this.content.querySelector<HTMLButtonElement>('[data-id="'+id+'"]')!.focus({preventScroll:true})
         return
       }
@@ -148,7 +157,14 @@ export class Panels {
         case 'resume':this.dialog.close();return
         case 'input-guide':this.gamepadHelp=!this.gamepadHelp;break
         case 'pause':case 'log':case 'help':case 'map':case 'confirm':case 'wreck':case 'album':case 'print':case 'research':case 'portfolio': this.open(id);return
-        case 'tides':this.open('tides');return
+        case 'tides':case 'streams':this.open(id);return
+        case 'track-gate':
+          actions.helm()
+          this.survey.streams.course=this.stream
+          actions.onChange()
+          this.dialog.close()
+          return
+        case 'run':actions.run(this.stream);this.dialog.close();return
         case 'wait-tide':case 'track-ground':
           actions.planDive(this.phase,id==='track-ground'?this.ground:undefined)
           this.dialog.close()
@@ -271,6 +287,11 @@ export class Panels {
       this.phase=tide.phase
       this.ground=tide.course??tide.nearby(this.pilot.position)??'shoal'
     }
+    if(page==='streams') {
+      const slip=this.survey.streams, p=this.pilot.position
+      const range=(id:StreamId)=>streams[id].rings[0].position.distanceTo(p)
+      this.stream=slip.active??slip.course??slip.again??[...streamIds].sort((a,b)=>range(a)-range(b))[0]
+    }
     if(page==='help')this.gamepadHelp=document.documentElement.classList.contains('controller')
     if(page==='map') {
       this.room=undefined
@@ -318,7 +339,8 @@ export class Panels {
           '<p>Explore the reef and use sonar within '+SITE_RANGE+' m of each site. Your field log follows you between dives.</p>'+
           '<div class="panel-row">'+button('resume','Resume dive','play','primary')+button('help','Controls','keyboard')+'</div>'+
           '<div class="panel-row">'+button('map','Dive chart','map')+button('log','Field log','log')+'</div>'+
-          '<div class="panel-row">'+button('tides','Tide table · '+phaseNames[tide.phase]+' · '+currentReading(tide.water),'tides')+'</div>'+
+          '<div class="panel-row">'+button('tides','Tides · '+phaseNames[tide.phase],'tides')+
+          button('streams','Slipstreams'+(survey.streams.stars?' · '+survey.streams.stars+' ★':''),'rings')+'</div>'+
           '<div class="settings">'+
           this.paintOptions()+
           '<label>Graphics<select aria-label="Graphics quality">'+['high','balanced','low'].map(m=>'<option value="'+m+'"'+(m===a.quality()?' selected':'')+'>'+m[0].toUpperCase()+m.slice(1)+'</option>').join('')+'</select></label>'+
@@ -333,7 +355,7 @@ export class Panels {
         break
       case 'confirm':
         this.content.innerHTML=this.header('Reset expedition?','Start over')+
-          '<p>This clears surveyed sites, research, tide observations, wreck records, photographs, wildlife entries, unlocks and dive statistics on this device.</p>'+
+          '<p>This clears surveyed sites, research, tide observations, slipstream runs, wreck records, photographs, wildlife entries, unlocks and dive statistics on this device.</p>'+
           '<div class="panel-row">'+button('pause','Keep my log',undefined,'primary')+button('reset','Reset expedition',undefined,'danger')+'</div>'
         break
       case 'help':
@@ -347,6 +369,7 @@ export class Panels {
           '<div class="panel-row">'+button('resume','Resume dive',undefined,'primary')+button('input-guide',this.gamepadHelp?'Keyboard':'Gamepad')+button('pause','Settings')+'</div>'
         break
       case 'tides':this.tideTable();break
+      case 'streams':this.streamTable();break
       case 'map':{
         const view=chartView(this.pilot.position)
         this.content.innerHTML=this.header('Dive chart',survey.found.size+' of '+sites.length+' sites surveyed')+
@@ -360,8 +383,8 @@ export class Panels {
           '<div id="shortcut"><div class="panel-row">'+button('photo-dive','Start photo dive','camera')+'</div>'+
           '<div class="panel-row">'+button('teleport','Teleport to wreck','depth')+'</div></div></div></div>'+
           '<div class="minor-row">'+button('log','Field log','log')+button('research','Research','route')+
-          button('tides','Tide table','tides')+
-          (survey.target||survey.tracking||survey.research.active||tide.course?button('clear','Clear waypoint'):'')+'</div>'
+          button('tides','Tide table','tides')+button('streams','Slipstreams','rings')+
+          (survey.target||survey.tracking||survey.research.active||tide.course||survey.streams.course?button('clear','Clear waypoint'):'')+'</div>'
         this.chartDetail()
         break
       }
@@ -446,6 +469,24 @@ export class Panels {
     }
   }
 
+  private streamTable() {
+    const slip=this.survey.streams, id=this.stream, {name,region,note,length,rings}=streams[id]
+    const best=slip.best[id], gate=rings[0].position
+    this.content.innerHTML=this.header('Slipstreams',slip.stars+' / '+streamIds.length*3+' stars')+
+      '<p>Swim through a gate to catch the current, then follow the bubble rings. Your best run returns as an echo to race.</p>'+
+      '<div class="tide-body"><canvas id="stream-chart" role="img" aria-label="The path of '+name+' on the dive chart"></canvas>'+
+      '<section class="courses">'+streamIds.map((s,i)=>'<button class="ground" data-id="stream-'+s+'" aria-pressed="'+(s===id)+'">'+
+        '<b>'+(i+1)+'</b><span>'+streams[s].name+'<small>'+streams[s].region+'</small></span>'+
+        '<em>'+stars(streamStars(s,slip.best[s]?.rings??0))+'</em></button>').join('')+'</section></div>'+
+      '<p class="tide-hint"><strong>'+name+'</strong> '+note+'</p>'+
+      '<div class="survey-status"><span>'+(best?'Best '+best.rings+' / '+rings.length+' rings':rings.length+' rings · '+Math.round(length)+' m')+
+        ' · Gate '+Math.round(this.pilot.position.distanceTo(gate))+' m away in '+region+'</span>'+
+        '<span>'+icon(slip.comet?'check':'lock')+(slip.comet?'Comet hull unlocked':'Comet hull · '+slip.stars+' / '+COMET_GOAL+' stars')+'</span></div>'+
+      '<div class="panel-row">'+button('track-gate','Set course','route')+
+      button('run',slip.active===id?'Restart run':best?.echo.length?'Race your echo':'Start run','play','primary')+'</div>'
+    paintChart(byId<HTMLCanvasElement>('stream-chart'),this.pilot,gate,this.survey,{stream:id})
+  }
+
   private tideTable() {
     const tide=this.survey.tide, phase=this.phase, id=this.ground, p=this.pilot.position
     const live=phase===tide.phase
@@ -480,7 +521,7 @@ export class Panels {
       '<span>'+(tide.glide?'Ride the current at idle. The camera holds position.':'Kestrel holds position when you release thrust.')+'</span></div>'+
       '<div class="panel-row">'+(live?button('resume','Resume dive','play'):button('wait-tide','Wait for '+phaseNames[phase].toLowerCase(),'tides'))+
       (p.y<=-100?button('home','Return to reef','up','primary'):button('track-ground',live?'Track '+names[id].toLowerCase():'Wait & track','route','primary'))+'</div>'
-    paintChart(byId<HTMLCanvasElement>('tide-chart'),this.pilot,preview.grounds[id],this.survey,undefined,preview)
+    paintChart(byId<HTMLCanvasElement>('tide-chart'),this.pilot,preview.grounds[id],this.survey,{forecast:preview})
   }
 
   private researchPanel() {
@@ -512,7 +553,7 @@ export class Panels {
       '<div class="panel-row">'+button('log','Field log','log')+
       (src?button('download','Save photo','download'):'')+
       (active?button('suspend','Pause study')+button('resume','Continue','play','primary'):button('begin',action,'route','primary'))+'</div>'
-    if(!complete||!src)paintChart(byId<HTMLCanvasElement>('habitat'),this.pilot,point,this.survey,id)
+    if(!complete||!src)paintChart(byId<HTMLCanvasElement>('habitat'),this.pilot,point,this.survey,{study:id})
   }
 
   private albumDetail() {
@@ -615,7 +656,7 @@ export class Panels {
     byId('shortcut').hidden=site!==titanic
     this.content.querySelector('[data-id=track]')!.innerHTML=icon('route')+(signal?'Track the call':next?'Follow survey':'Set course')
     const angle=heading(bearing(this.pilot.position,p))
-    paintChart(byId<HTMLCanvasElement>('chart'),this.pilot,p,this.survey)
+    paintChart(byId<HTMLCanvasElement>('chart'),this.pilot,p,this.survey,{stream:'all'})
     for(const pin of this.content.querySelectorAll('button.pin')) {
       pin.setAttribute('aria-pressed',String(pin.getAttribute('data-id')==='site-'+this.chosen))
     }

@@ -100,7 +100,7 @@ export class GamepadHelm {
     if(!items.length)return
     let current=document.activeElement as Item
     if(changed||!items.includes(current)){
-      current=items.find(b=>b.matches('.pin[aria-pressed=true],.tile[aria-pressed=true],.rooms [aria-pressed=true],.studies [aria-pressed=true],.phases [aria-pressed=true]'))??items[0]
+      current=items.find(b=>b.matches('.pin[aria-pressed=true],.tile[aria-pressed=true],.rooms [aria-pressed=true],.studies [aria-pressed=true],.phases [aria-pressed=true],.courses [aria-pressed=true]'))??items[0]
       current.focus()
     }
     if(down(fresh,0)) {

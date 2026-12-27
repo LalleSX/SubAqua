@@ -11,6 +11,7 @@ import { stars, stops, subjects, type Contact, type frameSubject } from '../worl
 import { migration, studies, type Research } from '../world/research.ts'
 import { emblem } from './research-emblems.ts'
 import { currentReading, grounds, patterns, phaseNames } from '../world/tides.ts'
+import { streamIds, streams, type Slipstreams } from '../world/slipstreams.ts'
 import './hud.css'
 
 const aqua = '#70ffe8', gold = '#ffdb72'
@@ -121,7 +122,9 @@ function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:numbe
   }
   const research=survey.research
   const tide=survey.tide
-  const tracked=research.active||tide.course?undefined:survey.contact(pilot.position,animals)
+  const slip=survey.streams
+  const assigned=!!(research.active||tide.course||slip.active||slip.course)
+  const tracked=assigned?undefined:survey.contact(pilot.position,animals)
   if(!research.active&&pilot.position.y> -100)for(const id of grounds) {
     const ground=tide.grounds[id]
     const chosen=id===tide.course
@@ -147,6 +150,35 @@ function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:numbe
     ctx.setLineDash([6,7])
     ctx.stroke()
     ctx.setLineDash([])
+  }
+  if(slip.active) {
+    const {lane,rings}=streams[slip.active]
+    ctx.beginPath()
+    for(let i=Math.max(0,slip.metre-24);i<Math.min(lane.length,slip.metre+150);i+=4) {
+      const [x,y]=plot(lane[i].position)
+      ctx.lineTo(x,y)
+    }
+    ctx.strokeStyle='#7bf4df80'
+    ctx.lineWidth=3
+    ctx.stroke()
+    for(let i=Math.min(rings.length,slip.index+7)-1;i>=slip.index;i--) {
+      const [x,y]=plot(rings[i].position)
+      ctx.save()
+      ctx.translate(x,y)
+      if(i===slip.index)circle(10,gold,4)
+      else circle(6,aqua,2.8)
+      ctx.restore()
+    }
+  } else if(!research.active&&pilot.position.y> -150)for(const id of streamIds) {
+    const gate=streams[id].rings[0].position, chosen=slip.course===id
+    if(!chosen&&pilot.position.distanceToSquared(gate)>60**2)continue
+    const [x,y]=plot(gate)
+    const scale=chosen?Math.min(1,(rad-18)/Math.max(1,Math.hypot(x,y))):1
+    ctx.save()
+    ctx.translate(x*scale,y*scale)
+    circle(11,chosen?gold:'#7bf4dfc0',2.8)
+    circle(5,chosen?gold:'#7bf4dfc0',2.8)
+    ctx.restore()
   }
   for(const a of animals){
     const [x,y]=plot(a.position)
@@ -175,7 +207,7 @@ function radar(ctx: CanvasRenderingContext2D,pilot:Pilot,survey:Survey,yaw:numbe
     const [x,y]=plot(s.position)
     const length=Math.hypot(x,y)
     const known=survey.found.has(s.id)
-    const active=!research.active&&!tide.course&&!tracked&&survey.target===s.id&&!(s===titanic&&known&&!survey.wreckComplete&&pilot.position.y< -3740)
+    const active=!assigned&&!tracked&&survey.target===s.id&&!(s===titanic&&known&&!survey.wreckComplete&&pilot.position.y< -3740)
     if(!active && pilot.position.distanceToSquared(s.position)>PING_RANGE**2) continue
     const f=Math.min(1,(rad-7)/Math.max(1,length))
     ctx.save()
@@ -237,6 +269,8 @@ export class Instruments {
   private range=byId('range')
   private target=byId('target')
   private study=byId('study')
+  private strip=byId('run')
+  private ring=-1
   private cue=byId<HTMLButtonElement>('study-cue')
   private tide=byId('tide')
   private drift=this.tide.querySelector('i')!
@@ -276,6 +310,21 @@ export class Instruments {
     this.study.classList.toggle('ready',!!cue.ready)
     this.study.style.setProperty('--observed',Math.round(cue.fill*100)+'%')
   }
+  private run(s:Slipstreams) {
+    const id=s.active, strip=this.strip
+    if(strip.hidden===!!id) {
+      strip.hidden=!id
+      this.root.classList.toggle('running',!!id)
+      this.ring=-1
+    }
+    if(!id||this.ring===s.index)return
+    this.ring=s.index
+    const {name,rings}=streams[id]
+    label(strip.children[0],name)
+    strip.children[1].innerHTML=rings.map((_,i)=>'<i class="'+(i>s.index?'':i===s.index?'next':
+      (s.caught[i]?'caught':'missed')+(i===s.index-1?' fresh':''))+'"></i>').join('')
+    strip.ariaLabel=name+' · Ring '+(s.index+1)+' of '+rings.length+' · '+s.rings+' caught'
+  }
   finder(frame:ReturnType<typeof frameSubject>,focus:string,charge:number,waiting:boolean) {
     byId('finder').classList.toggle('ready',!!frame?.score)
     label(byId('species'),frame?subjects[frame.subject.id].name:'Wildlife camera')
@@ -303,6 +352,7 @@ export class Instruments {
     this.toast.classList.add('active')
     this.noticeUntil=performance.now()+duration*1000
   }
+  get busy() { return this.noticeUntil>0 }
   clearNotice(now:number) {
     if(this.noticeUntil && now>this.noticeUntil) {
       this.toast.classList.remove('active')
@@ -364,6 +414,7 @@ export class Instruments {
   update(pilot:Pilot,sub:Kestrel,survey:Survey,camera:PerspectiveCamera,animals:Sighting[],time:number,keys:Set<string>,deep?:Contact){
     if(this.root.hidden)return
     const p=pilot.position, tide=survey.tide
+    this.run(survey.streams)
     // HUD units differ from canvas pixels on high-resolution monitors.
     const w=this.root.clientWidth,h=this.root.clientHeight
     if(pilot.obstructed<.2) this.warned=false
@@ -377,14 +428,15 @@ export class Instruments {
     this.marker.classList.toggle('feeding',!!tide.course)
     const inRange=!!((near||heard||inDrift(p.y,p.z)) && survey.charge===1)
     const wildlife=deep&&!pilot.cableStop
+    const again=!watch&&!descending&&!!survey.streams.again
     const ride=pilot.cableStop?'Stop cable':'Ride to '+pilot.nextStop+' m'
-    this.prompt.hidden=!inRange&&!watch&&!descending&&!wildlife
+    this.prompt.hidden=!inRange&&!watch&&!descending&&!wildlife&&!again
     this.prompt.children[0].toggleAttribute('hidden',!inRange)
-    this.prompt.children[1].toggleAttribute('hidden',!watch&&!descending)
+    this.prompt.children[1].toggleAttribute('hidden',!watch&&!descending&&!again)
     this.prompt.children[2].toggleAttribute('hidden',!wildlife)
-    if(descending||watch)label(this.prompt.children[1].querySelector('span')!,watch?'Observe '+species[watch].name:ride)
+    if(descending||watch||again)label(this.prompt.children[1].querySelector('span')!,watch?'Observe '+species[watch].name:again?'Run again':ride)
     const align=this.marker.querySelector('button')!
-    const action=descending?ride:watch?'Observe '+species[watch].name:'Face waypoint'
+    const action=descending?ride:watch?'Observe '+species[watch].name:again?'Run again':'Face waypoint'
     if(align.ariaLabel!==action){align.ariaLabel=action;align.title=action+' · G'}
     if(inRange) label(this.prompt.querySelector('span')!,heard?(target?.id==='aster'?'Identify the call':'Identify wildlife'):
       near?.id==='feeding'?'Log '+phaseNames[survey.tide.phase].toLowerCase()+' · '+near.name:
@@ -414,7 +466,9 @@ export class Instruments {
       const off=rear || Math.abs(px)>limit || py<top || py>.65 || (Math.abs(px)>.62 && py>.43)
       // The ping can succeed while the site is still below the keel. Keep
       // a bearing to tap until the pilot can see what they're recording.
-      this.marker.hidden=!!(near || heard) && (range<4 || (!off && Math.abs(dz)<7))
+      // A bubble ring marks itself while it is in view.
+      const marked=target.id==='ring'||target.id==='gate'&&range<26
+      this.marker.hidden=marked?!off:!!(near || heard) && (range<4 || (!off && Math.abs(dz)<7))
       let x=px,y=py
       if(off) {
         const angle=wrapAngle(bearing(p,target.position)-yaw)
@@ -436,7 +490,7 @@ export class Instruments {
         } else y-=lift*Math.max(0,y-Math.max(top,ceiling))
       }
       // Keep the new bearing legible while the previous scan is still on screen.
-      const notice=this.noticeUntil?this.toast:survey.research.active?this.study:null
+      const notice=this.noticeUntil?this.toast:survey.research.active?this.study:survey.streams.active?this.strip:null
       if(notice && y<0 && Math.abs(x)*w<notice.offsetWidth+120) {
         const clearance=notice.offsetTop+notice.offsetHeight+(off?20:48)
         y=Math.max(y,Math.min(0,2*clearance/h-1))

@@ -1,5 +1,6 @@
 import { clamp, smooth } from './world/math.ts'
 import { songSites } from './world/chart.ts'
+import { streamNote, type StreamId } from './world/slipstreams.ts'
 import pressureSound from './sounds/pressure.ogg?no-inline'
 import hullSound from './sounds/hull.ogg?no-inline'
 
@@ -164,6 +165,20 @@ export class Hydrophone {
     this.tone(1240,880,.075,.36)
     this.tone(1240,880,.05,.42,.28)
   }
+  // A struck bar with one high overtone, so quick rings stay distinct.
+  ring(note:number,wait=0) {
+    const f=hz(note)
+    this.tone(f,f*1.001,.12,1.25,wait,.005)
+    this.tone(f*2.756,f*2.75,.031,.31,wait,.003)
+    this.tone(f*.5,f*.5,.052,.86,wait,.012)
+  }
+  missed() {
+    this.tone(147,104,.085,.46,0,.02)
+  }
+  finale(id:StreamId,stars:number) {
+    for(let i=0;i<3+stars*2;i++)this.ring(streamNote(id,i+1),i*.085)
+    if(stars===3)for(const i of [0,7,12,16])this.tone(hz(i),hz(i)*1.002,.07,3.1,.7,.24)
+  }
   contact(speed:number) {
     const force=clamp(speed/10)
     this.tone(88,32,.16*force,.57)
@@ -221,7 +236,7 @@ export class Hydrophone {
     }
     return true
   }
-  update(speed:number,depth:number,descent:number,nearWhale:boolean,night:number,call?:{pan:number,distance:number}) {
+  update(speed:number,depth:number,descent:number,nearWhale:boolean,night:number,rush:number,call?:{pan:number,distance:number}) {
     const ctx=this.context
     if(!ctx||this.paused||!this.enabled) return
     const t=ctx.currentTime
@@ -229,8 +244,8 @@ export class Hydrophone {
     this.strain(ctx,depth,descent)
     this.rotor!.frequency.setTargetAtTime(44+v*49,t,.16)
     this.shaft!.gain.setTargetAtTime(.018+.067*v,t,.15)
-    this.flow!.gain.setTargetAtTime(.31+.21*v,t,.18)
-    this.filter!.frequency.setTargetAtTime(231+v*324+Math.sin(t*.32)*35,t,.13)
+    this.flow!.gain.setTargetAtTime(.31+.21*v+.16*rush,t,.18)
+    this.filter!.frequency.setTargetAtTime(231+v*324+rush*560+Math.sin(t*.32)*35,t,.13)
     if(call && t>this.nextCall) {
       const pan=ctx.createStereoPanner()
       pan.pan.value=clamp(call.pan,-1,1)

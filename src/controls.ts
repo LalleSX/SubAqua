@@ -4,9 +4,9 @@ import { clamp } from './world/math.ts'
 import { GamepadHelm } from './gamepad.ts'
 import { desktop } from './desktop.ts'
 
-export type Action = 'map'|'log'|'pause'|'sonar'|'lights'|'night'|'view'|'sound'|'hud'|'snapshot'|'level'|'help'|'align'|'lens'|'album'|'ping'|'research'|'tides'
+export type Action = 'map'|'log'|'pause'|'sonar'|'lights'|'night'|'view'|'sound'|'hud'|'snapshot'|'level'|'help'|'align'|'lens'|'album'|'ping'|'research'|'tides'|'streams'
 const actions:Record<string,Action> = {
-  KeyM:'map',KeyY:'tides',KeyL:'lights',KeyF:'sonar',KeyC:'view',KeyJ:'log',KeyB:'log',KeyH:'hud',
+  KeyM:'map',KeyY:'tides',KeyO:'streams',KeyL:'lights',KeyF:'sonar',KeyC:'view',KeyJ:'log',KeyB:'log',KeyH:'hud',
   KeyP:'snapshot',KeyR:'level',KeyV:'sound',Escape:'pause',Slash:'help',KeyX:'ping',KeyN:'night',KeyG:'align',KeyT:'lens'
 }
 const activeKeys = new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
@@ -59,7 +59,7 @@ export class Controls {
       // must not close the menu it opened.
       if(e.code==='Escape'&&performance.now()-this.unlocked<300) { e.preventDefault();return }
       if(!this.enabled()) {
-        if(!e.repeat && ['KeyJ','KeyB','KeyM','KeyY','Slash'].includes(e.code)) this.action(actions[e.code])
+        if(!e.repeat && ['KeyJ','KeyB','KeyM','KeyY','KeyO','Slash'].includes(e.code)) this.action(actions[e.code])
         return
       }
       if(e.code==='Space' && e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible')) return

@@ -5,6 +5,7 @@ import { ROOM_RANGE, wreckCourse, wreckRooms, type WreckRoom } from './world/wre
 import { PRISM_GOAL, validPortrait, type Portrait, type Subject } from './world/portraits.ts'
 import { Research } from './world/research.ts'
 import { Tide, tideKey, type Observation } from './world/tides.ts'
+import { Slipstreams } from './world/slipstreams.ts'
 
 export const SAVE_KEY = 'subaqua.expedition.v1'
 export const RECHARGE = 3
@@ -12,7 +13,7 @@ const validIds=new Set(sites.map(s=>s.id))
 const validSpecies=(id:unknown): id is Species => typeof id==='string' && Object.hasOwn(species,id)
 
 export type Discovery = { site: string | null, room?: WreckRoom, animals: Species[], complete: boolean, feeding?:Observation }
-export type SurveySave = { found: string[], rooms: string[], animals: Species[], portraits: Portrait[], research:ReturnType<Research['save']>, tide:ReturnType<Tide['save']>, target: string|null, tracking: Species|null, travel: number, deepest: number }
+export type SurveySave = { found: string[], rooms: string[], animals: Species[], portraits: Portrait[], research:ReturnType<Research['save']>, tide:ReturnType<Tide['save']>, streams:ReturnType<Slipstreams['save']>, target: string|null, tracking: Species|null, travel: number, deepest: number }
 export class Survey {
   found = new Set<string>()
   rooms = new Set<string>()
@@ -20,6 +21,7 @@ export class Survey {
   portraits = new Map<Subject,Portrait>()
   research=new Research()
   tide=new Tide()
+  streams=new Slipstreams()
   get perfect() { return [...this.portraits.values()].filter(p=>p.stars===3).length }
   get prism() { return this.perfect>=PRISM_GOAL }
   keep(shot:Portrait) {
@@ -63,6 +65,8 @@ export class Survey {
   guidance(p:Vector3,sightings:Sighting[]) {
     const study=this.research.point
     if(study)return {point:study,heard:false}
+    const ring=this.streams.guidance()
+    if(ring)return {point:ring,heard:false}
     const ground=this.tide.guidance(p)
     if(ground)return {point:ground,near:this.tide.nearby(p)===this.tide.course?ground:undefined,heard:false}
     const call=this.contact(p,sightings)
@@ -152,7 +156,7 @@ export class Survey {
 
   save(travel:number, deepest:number):SurveySave {
     return { found:[...this.found], rooms:[...this.rooms], animals:[...this.animals], portraits:[...this.portraits.values()],
-      research:this.research.save(), tide:this.tide.save(), target:this.target, tracking:this.tracking, travel, deepest }
+      research:this.research.save(), tide:this.tide.save(), streams:this.streams.save(), target:this.target, tracking:this.tracking, travel, deepest }
   }
 
   restore(data:unknown) {
@@ -166,7 +170,8 @@ export class Survey {
     this.portraits.clear()
     this.research.restore(raw.research)
     this.tide.restore(raw.tide)
-    if(this.research.active)this.tide.course=null
+    this.streams.restore(raw.streams)
+    if(this.research.active)this.tide.course=this.streams.course=null
     if(Array.isArray(raw.portraits))for(const shot of raw.portraits)this.keep(shot)
     this.target=raw.target===null || raw.target && validIds.has(raw.target) ? raw.target :
       sites.find(s=>!this.found.has(s.id))?.id ?? null

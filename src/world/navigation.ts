@@ -149,6 +149,9 @@ export class Pilot {
   drive = 0
   peek = 0
   obstructed = 0
+  // A slipstream pushes the hull and turns an idle helm downstream.
+  stream?:{push:Vector3,heading:number,pitch:number,strength:number}
+  rush = 0
   private target = new Vector3()
   private incoming = new Vector3()
   private alignment?: Vector3
@@ -203,6 +206,7 @@ export class Pilot {
     this.face()
     this.position.copy(START)
     this.velocity.set(0, 0, 0)
+    this.stream=undefined
     this.heading = this.pitch = this.bank = this.turn = this.drive = this.peek = this.obstructed = 0
   }
   step(input: HelmInput, dt: number, floor: Bathymetry, current?:Vector3, glide=false) {
@@ -212,7 +216,7 @@ export class Pilot {
       this.heading=damp(wrapAngle(this.heading),0,2,dt)
       this.pitch=damp(this.pitch,0,2,dt)
     } else if(this.alignment&&!input.steer&&!input.tilt)this.align(this.alignment,dt)
-    else this.aim(this.turn * 1.36 * dt, input.tilt * dt)
+    else this.aim(this.turn * 1.36 * (1+.35*(this.stream?.strength??0)) * dt, input.tilt * dt)
     const power = input.thrust * (input.boost ? 15 : 7.5) * (input.thrust < 0 ? .66 : 1)
     const horizontal = power * Math.cos(this.pitch)
     const sin=Math.sin(this.heading), cos=Math.cos(this.heading)
@@ -232,6 +236,13 @@ export class Pilot {
         this.target.x-=cos*cross
         this.target.z-=sin*cross
       }
+    }
+    if(this.stream&&!this.cableStop) {
+      const {push,heading,pitch,strength}=this.stream
+      const k=1-Math.exp(-.9*strength*dt)
+      if(!input.steer)this.heading=wrapAngle(this.heading+wrapAngle(heading-this.heading)*k)
+      if(!input.tilt)this.pitch+=(pitch-this.pitch)*k
+      this.target.add(push)
     }
     this.velocity.lerp(this.target, 1 - Math.exp(-dt * (this.target.lengthSq() > .001 ? 3 : 4.1)))
     this.bank = damp(this.bank, -this.turn * (.09 + .13 * clamp(this.speed / 8)), 4.2, dt)

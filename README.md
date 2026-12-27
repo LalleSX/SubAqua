@@ -1,6 +1,6 @@
 # SubAqua
 
-Pilot **Kestrel 07** from a shallow coral channel down into the Midnight Rift. Follow the moving schools, swim under a stone arch, visit a sunken research ship and listen to the music hidden in eight survey sites. There is no timer, oxygen meter or penalty for exploring off course.
+Pilot **Kestrel 07** from a shallow coral channel down into the Midnight Rift. Follow the moving schools, swim under a stone arch, visit a sunken research ship, ride the fast currents and listen to the music hidden in eight survey sites. There is no timer, oxygen meter or penalty for exploring off course.
 
 ## Start a dive
 
@@ -23,7 +23,7 @@ The chase camera moves closer in tight spaces. If rock or the surface blocks its
 
 ## Living Reef
 
-Press **Y** or choose **Tide table** on the dive chart or pause menu. The gold line shows the current phase. Select another phase to preview its currents and feeding grounds. **Wait** advances straight to the middle of that phase. **Wait & track** also sets a course. Closing the preview leaves the tide alone.
+Press **Y**, or choose **Tide table** on the dive chart or **Tides** in the pause menu. The gold line shows the current phase. Select another phase to preview its currents and feeding grounds. **Wait** advances straight to the middle of that phase. **Wait & track** also sets a course. Closing the preview leaves the tide alone.
 
 The cycle takes four minutes of dive time. Each phase lasts one minute. **Flood** carries water south through the starting channel, **ebb** pulls north, and **low slack** and **high slack** are calm. The local current bends around the reef. Look below the region name for its compass direction and speed, or follow the aqua chevrons on the sonar. The current fades with depth and leaves the Titanic cable and wreck in calm water.
 
@@ -36,6 +36,25 @@ Kestrel counters most sideways drift under power and holds position when you rel
 | Moonbells | The drifting colony spreads across the shelf at slack and narrows in the current. Try a night dive and watch the plankton light up on a ping. |
 
 Track a feeding ground to follow its moving gold marker. On long journeys, rise to **2 m** to cross the reef, then face the marker again for the dive. Ping with **F** within **18 m** to record an observation and resume your previous course. A regular site scan can record a feeding ground too. Log all three groups on all four tides to unlock the **Neap** hull in the pause menu. Research assignments remain available at every tide.
+
+## Slipstreams
+
+Six fast currents run through the reef and down into the rift. Each one begins at a gate, a double ring of bubbles that glows aqua. Swim through it and the water carries you at nearly twice your cruising speed. Steer for the gold ring. A bell answers each ring you catch, and the tune climbs until you miss one.
+
+Press **O** or choose **Slipstreams** on the dive chart or pause menu to preview the paths. **Set course** marks the gate. **Start run** puts you in front of it. You can also just swim through any gate you find.
+
+| Slipstream | Rings | Route |
+| --- | --- | --- |
+| Arch Loop | 26 | Around the lagoon, passing under Coral Arch twice |
+| Kelp Weave | 21 | A slalom between the tallest fronds of the kelp forest |
+| Sun Court | 18 | Over the fallen columns and across the mosaic of the ruins |
+| Marigold Run | 19 | Around the wreck and between its mast and wheelhouse |
+| Whale Road | 21 | Up and down over the abyss, beside the whales |
+| Rift Plunge | 20 | Off the edge of the reef and through the Orrery |
+
+Catch every ring for three stars, or at least four in five for two. Finishing earns one. There is no clock. Your best run comes back as an **echo**, a pale copy of Kestrel that sets off beside you the next time. A run with more rings replaces it, and so does a faster run with the same number. **Shift** makes you faster and the bends harder.
+
+Swim well away from the current to leave it. When a run ends, press **G** to go again. Collect 12 of the 18 stars to unlock the **Comet** hull in the pause menu.
 
 ## Photograph wildlife
 
@@ -96,7 +115,7 @@ Open **Wreck log** on the Titanic chart or in the field log. Select a numbered r
 | Aim and pitch | Drag the water, or I / K for pitch | Right stick |
 | Dive / rise | Q / E | Left / right trigger |
 | Boost | Hold Shift | Hold RB |
-| Face waypoint / observe / ride or stop cable | G or click the diamond | LB |
+| Face waypoint / observe / ride or stop cable / run again | G or click the diamond | LB |
 | Level out | R | B |
 | Sonar | F or click the radar | A |
 | Wildlife camera | T | Press right stick (R3) |
@@ -105,7 +124,8 @@ Open **Wreck log** on the Titanic chart or in the field log. Select a numbered r
 | Pilot / chase view | C | Y |
 | Headlights | L | X |
 | Dive chart / field log | M / J | D-pad left / right |
-| Tide table | Y or click the current reading | Menu → Tide table |
+| Tide table | Y or click the current reading | Menu → Tides |
+| Slipstreams | O | Menu → Slipstreams |
 | Day / night | N | D-pad down |
 | Hide or restore instruments | H | D-pad up |
 | Pause and settings | Esc | Menu |
@@ -160,7 +180,7 @@ If motion is choppy, lower **Graphics** in the pause menu. Software WebGL render
 
 | Command | Coverage |
 | --- | --- |
-| `npm run test:ui` | Keyboard, mouse, fullscreen pointer grab, simulated multi-touch and gamepad, responsive menus, wildlife tracking, audio, storage, graphics recovery, reef research, free drift, all 12 tide observations, the cable ride, portraits, both photo prints, Titanic survey and hull unlocks |
+| `npm run test:ui` | Keyboard, mouse, fullscreen pointer grab, simulated multi-touch and gamepad, responsive menus, wildlife tracking, audio, storage, graphics recovery, reef research, free drift, all 12 tide observations, slipstream runs and echoes, the cable ride, portraits, both photo prints, Titanic survey and hull unlocks |
 | `npm run test:render` | Day and night at 33 viewpoints, checking all four tides, surface peeks, steep descents, research encounters, blackwater wildlife, wreck interiors, WebGL errors and invalid colour values on HDR targets |
 | `npm run test:offline` | Standalone file with networking disabled, sonar, photo downloads, replacement and reloading a save. Run the build first. |
 | `npm run playtest` | A real-time voyage using the helm, chart and sonar. It visits sites 01–08, records all nine species and checks the final reward. |

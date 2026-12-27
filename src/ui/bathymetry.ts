@@ -5,6 +5,7 @@ import { wreckRooms } from '../world/wreck.ts'
 import type { Survey } from '../survey.ts'
 import { migration, type Study } from '../world/research.ts'
 import { grounds, type Tide } from '../world/tides.ts'
+import { streamIds, streams, type StreamId } from '../world/slipstreams.ts'
 
 const stops = [
   [0,14,100,111],[25,10,75,93],[50,6,46,74],[75,10,33,61],[120,11,18,40]
@@ -69,7 +70,8 @@ export function wreckPlan(ctx:CanvasRenderingContext2D,x:number,y:number,scale:n
   ctx.restore()
 }
 
-export function paintChart(canvas:HTMLCanvasElement,pilot:Pilot,selected: {x:number,z:number},survey:Survey,study?:Study,forecast?:Tide) {
+export function paintChart(canvas:HTMLCanvasElement,pilot:Pilot,selected: {x:number,z:number},survey:Survey,
+  {study,forecast,stream}:{study?:Study,forecast?:Tide,stream?:StreamId|'all'}={}) {
   const size=canvas.width=canvas.height=840
   const view=chartView(pilot.position)
   const ctx=canvas.getContext('2d')!
@@ -86,6 +88,22 @@ export function paintChart(canvas:HTMLCanvasElement,pilot:Pilot,selected: {x:num
   ctx.lineWidth=2.2
   ctx.beginPath();ctx.arc(size/2,size/2,size/2-2,0,TAU);ctx.stroke()
   ctx.restore()
+  if(stream)for(const id of streamIds) {
+    const {lane,rings}=streams[id], chosen=id===stream
+    const at=(i:number)=>chartUV(lane[i].position.x,lane[i].position.z,view).map(n=>n*size)
+    ctx.beginPath()
+    for(let i=0;i<lane.length;i+=3)ctx.lineTo(...at(i) as [number,number])
+    ctx.lineWidth=chosen?6:3
+    ctx.strokeStyle=chosen?'#6ffde1':'#7bf4df52'
+    ctx.stroke()
+    if(!chosen)continue
+    ctx.fillStyle='#052335'
+    ctx.lineWidth=3
+    for(const {position} of rings.slice(1)) {
+      const [x,y]=chartUV(position.x,position.z,view)
+      ctx.beginPath();ctx.arc(x*size,y*size,6,0,TAU);ctx.fill();ctx.stroke()
+    }
+  }
   const [u,v]=chartUV(pilot.position.x,pilot.position.z,view)
   const [x,y]=chartUV(selected.x,selected.z,view)
   ctx.strokeStyle='#ffda78';ctx.lineWidth=3.5
@@ -132,6 +150,12 @@ export function paintChart(canvas:HTMLCanvasElement,pilot:Pilot,selected: {x:num
     ctx.fillStyle='#ffda78'
     ctx.beginPath()
     ctx.arc(x*size,y*size,12,0,TAU);ctx.fill()
+  }
+  if(stream&&stream!=='all') {
+    ctx.strokeStyle='#ffda78';ctx.lineWidth=6
+    ctx.beginPath();ctx.arc(x*size,y*size,17,0,TAU);ctx.fillStyle='#052335';ctx.fill();ctx.stroke()
+    ctx.fillStyle='#ffda78'
+    ctx.beginPath();ctx.arc(x*size,y*size,7,0,TAU);ctx.fill()
   }
   if(pilot.position.y< -3700) {
     const [a,b]=chartUV(trench.x,trench.z,view)

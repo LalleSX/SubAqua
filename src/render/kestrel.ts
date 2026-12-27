@@ -6,6 +6,7 @@ import { TAU, DEG, clamp, damp, ease, mix, smooth, wrapAngle } from '../world/ma
 import { bearing, OBSERVE_RANGE, seabed } from '../world/chart.ts'
 import type { Bathymetry, Pilot } from '../world/navigation.ts'
 import type { Survey } from '../survey.ts'
+import { COMET_GOAL } from '../world/slipstreams.ts'
 
 export const finishes=[
   {id:'sunbeam',name:'Sunbeam',body:0xffac07,pods:0xffc117,trim:0xe57902},
@@ -15,14 +16,18 @@ export const finishes=[
   {id:'aster',name:'Aster',body:0x1b3c9f,pods:0x128cc2,trim:0xffb93c},
   {id:'liner',name:'Liner',body:0x091427,pods:0xf7a644,trim:0xffbe47},
   {id:'prism',name:'Prism',body:0x6233aa,pods:0x32ffe1,trim:0xfc86db},
-  {id:'neap',name:'Neap',body:0x062b86,pods:0x0adebc,trim:0xff7049}
+  {id:'neap',name:'Neap',body:0x062b86,pods:0x0adebc,trim:0xff7049},
+  {id:'comet',name:'Comet',body:0x11143f,pods:0xc4f1ff,trim:0x2fd3f5}
 ]
+// Hull patterns compiled into the body's shader.
+const patterns={LINER:'liner',PRISM:'prism',NEAP:'neap',COMET:'comet'}
 
 export function finishGoal(id:string,survey?:Survey) {
   if(id==='aster'&&!survey?.animals.has('aster'))return 'Follow the final call to unlock this finish'
   if(id==='liner'&&!survey?.wreckComplete)return 'Map all five Titanic rooms to unlock Liner'
   if(id==='prism'&&!survey?.prism)return 'Take three different three-star portraits to unlock Prism'
   if(id==='neap'&&!survey?.tide.complete)return 'Log each feeding ground on all four tides to unlock Neap'
+  if(id==='comet'&&!survey?.streams.comet)return 'Earn '+COMET_GOAL+' stars in the slipstreams to unlock Comet'
 }
 
 // Model space keeps the gilt stripe level with the hull as the sub banks
@@ -55,6 +60,18 @@ const livery=`
     line*=1.-smoothstep(.24,.62,edge);
     paint=mix(paint,vec3(.48,1.,.92),line*(.56+.44*indexLine));
     glow+=line*(.51+.91*indexLine);
+  #elif defined(COMET)
+    // White heat at the bow breaks into tails of different lengths.
+    vec3 q=localPos;
+    float around=atan(q.y,q.x)*3.5014;
+    float seed=fract(sin(floor(around)*41.3)*917.);
+    float strand=1.-smoothstep(.16,.62,abs(fract(around)-.5)*2.);
+    float tail=clamp(exp(-(q.z+.62)*(.42+1.3*seed)),0.,1.);
+    float spark=pow(fract(seed-q.z*.34+time*(.5+.45*seed)),14.)*strand;
+    float heat=smoothstep(-.42,-1.02,q.z);
+    paint=mix(paint,mix(vec3(.05,.52,1.),vec3(.62,1.,1.),tail*tail),strand*tail);
+    paint=mix(paint,vec3(.86,1.,1.),max(heat,spark));
+    glow+=1.5*strand*tail+.5*heat+1.6*spark+.24*fresnel;
   #else
   if(emission>0.) {
     vec3 q=localPos;
@@ -230,6 +247,7 @@ export class Kestrel {
   private pan=0
   private tilt=0
   private framing=0
+  private steady=matchMedia('(prefers-reduced-motion: reduce)').matches
 
   watch(point?:Vector3) {
     this.subject=point
@@ -270,11 +288,10 @@ export class Kestrel {
   setPaint(id:unknown,survey?:Survey) {
     this.finish=finishes.find(f=>f.id===id&&!finishGoal(f.id,survey))??finishes[0]
     const body=this.sub.body
-    const striped=this.finish.id==='liner', iridescent=this.finish.id==='prism', charted=this.finish.id==='neap'
-    if(!!body.defines.LINER!==striped || !!body.defines.PRISM!==iridescent || !!body.defines.NEAP!==charted) {
-      body.defines.LINER=striped
-      body.defines.PRISM=iridescent
-      body.defines.NEAP=charted
+    for(const [define,finish] of Object.entries(patterns)) {
+      const on=this.finish.id===finish
+      if(!!body.defines[define]===on)continue
+      body.defines[define]=on
       body.needsUpdate=true
     }
     for(const part of ['body','pods','trim'] as const) {
@@ -359,8 +376,8 @@ export class Kestrel {
       root.visible=false
       camera.rotation.set(camPitch,-angle,this.bank*.42,'YXZ')
     }
-    // Keep room for fins on a phone held upright.
-    const zoom=this.lens?Math.min(1.32,camera.aspect*Math.tan(camera.fov*DEG*.5)/.57):1
+    // Keep room for fins on a phone held upright. Widen the view in fast water.
+    const zoom=this.lens?Math.min(1.32,camera.aspect*Math.tan(camera.fov*DEG*.5)/.57):this.steady?1:1-.13*ease(pilot.rush)
     if(camera.zoom!==zoom) {
       camera.zoom=zoom
       camera.updateProjectionMatrix()

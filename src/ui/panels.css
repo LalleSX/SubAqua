@@ -274,8 +274,9 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
 #content .paints [data-id=paint-neap]::before {
   background:repeating-radial-gradient(ellipse at 75% -30%,#7affeb 1px,transparent 2px 6px),linear-gradient(50deg,var(--hull),var(--pod));
 }
+#content .paints [data-id=paint-comet]::before { background:linear-gradient(120deg,#f2ffff 12%,#38d8ff 30%,var(--hull) 62%); }
 @media (max-width:418px) {
-  .settings .paints { display:grid; grid-template-columns:1fr repeat(4,1fr); }
+  .settings .paints { display:grid; grid-template-columns:1fr repeat(5,1fr); }
   .paints>span { grid-row:1/3; }
 }
 #shortcut { margin-top:10px; }
@@ -347,7 +348,9 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
 .brief li.current b { background:var(--gold); color:#03273d; }
 #content .minor-row { flex-wrap:wrap; }
 
-#panel[data-page=tides] { width:min(716px,94vw); padding:22px 30px 25px; }
+#panel:is([data-page=tides],[data-page=streams]) { width:min(716px,94vw); padding:22px 30px 25px; }
+#panel[data-page=streams] h1 { margin-bottom:9px; }
+#panel[data-page=streams] h1+p { margin-bottom:14px; font-size:14px; }
 .forecast-header, .ground-title, .trim { display:flex; align-items:center; justify-content:space-between; }
 #panel .forecast-header h1 { margin:2px 0 0; }
 .forecast-header { margin:0 61px 14px 0; }
@@ -362,7 +365,12 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
   background:#6dffe616; color:var(--aqua); border-color:#6dffe684;
 }
 .tide-body { display:grid; grid-template-columns:34% 1fr; align-items:center; gap:5%; }
-#tide-chart { width:100%; border-radius:50%; }
+#tide-chart, #stream-chart { width:100%; border-radius:50%; }
+[data-page=streams] .tide-body { grid-template-columns:43% 1fr; }
+#content .courses .ground { min-height:46px; }
+.courses em { letter-spacing:.12em; }
+[data-page=streams] .survey-status { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px 14px; margin-top:0; padding:11px 0 14px; font-size:13px; }
+.survey-status span:has(svg) { display:flex; align-items:center; gap:5px; }
 .tide-body section { display:grid; gap:6px; }
 .ground-title { margin-bottom:2px; }
 .ground-title span { display:flex; align-items:center; gap:4px; color:var(--aqua); font:500 12px var(--mono); }
@@ -385,7 +393,9 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
 .trim [aria-pressed=true] i::before { background:var(--aqua); margin-left:auto; }
 .trim span { font-size:13px; font-weight:400; color:var(--muted); }
 @media (max-width:675px), (max-height:720px) {
-  #panel[data-page=tides] { padding:17px 20px; }
+  #panel:is([data-page=tides],[data-page=streams]) { padding:17px 20px; }
+  #content .courses .ground { min-height:38px; }
+  .courses small { display:none; }
   .forecast-header { margin-bottom:9px; }
   .phases { margin-bottom:10px; }
   .tide-body { grid-template-columns:min(32%,185px) 1fr; gap:4%; }
@@ -399,8 +409,8 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
   .forecast-header br { display:none; }
   .forecast-header .overline { font-size:10px; }
   #panel .forecast-header h1 { font-size:26px; }
-  .tide-body { grid-template-columns:1fr; gap:9px; }
-  #tide-chart { width:clamp(112px,19vh,166px); margin:auto; }
+  .tide-body, [data-page=streams] .tide-body { grid-template-columns:1fr; gap:9px; }
+  :is(#tide-chart,#stream-chart) { width:clamp(112px,19vh,166px); margin:auto; }
   #content .phases button, .trim span, .ground em { font-size:12px; }
   #content .phases button { flex-direction:column; gap:1px; min-height:39px; }
   .trim { gap:10px; }
@@ -416,7 +426,7 @@ dialog::backdrop { overflow:hidden; overscroll-behavior:contain; background:#000
   #content .phases button { font-size:12px; }
 }
 @media (max-width:370px) {
-  #panel[data-page=tides] { padding-inline:12px; }
+  #panel:is([data-page=tides],[data-page=streams]) { padding-inline:12px; }
   #content .phases button, .forecast-header>div+div { font-size:11px; }
   .ground .specimen { width:30px; }
 }

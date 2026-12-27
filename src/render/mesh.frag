@@ -46,7 +46,8 @@ void main(){
     float gap=length(p-cameraPosition-arm*t);
     float thickness=mix(.92,2.13,t);
     float coverage=smoothstep(thickness*.74,thickness*1.36,gap)*smoothstep(.85,2.05,d);
-    // In the viewfinder, part the foreground fronds up to the subject.
+    // In the viewfinder or a slipstream, part the fronds up to the subject
+    // or the next ring.
     // Keep the foliage behind it and around the edge of the frame.
     if(lensTarget.w>0.) {
       vec3 line=lensTarget.xyz-cameraPosition;

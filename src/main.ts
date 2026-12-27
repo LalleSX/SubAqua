@@ -11,7 +11,7 @@ import { Panels } from './ui/panels.ts'
 import { specimens } from './ui/dive-print.ts'
 import { bearing, inChart, inDrift, species, titanic, trench, type Species } from './world/chart.ts'
 import { plantReef } from './world/garden.ts'
-import { clamp } from './world/math.ts'
+import { clamp, mix } from './world/math.ts'
 import { Pilot } from './world/navigation.ts'
 import { Terrain } from './world/terrain.ts'
 import { buildLandmarks } from './world/sites/index.ts'
@@ -20,6 +20,8 @@ import { focusTargets, frameSubject, portraitKey, PRISM_GOAL, stars, subjects, t
 import { evidenceKey, studies, studyIds } from './world/research.ts'
 import { fieldwork } from './world/fieldwork.ts'
 import { feedingRange, phaseNames } from './world/tides.ts'
+import { launch, RING_RADIUS, streamNote, streams, type StreamEvent, type StreamId } from './world/slipstreams.ts'
+import { SlipstreamView } from './render/slipstream.ts'
 
 const canvas=byId<HTMLCanvasElement>('ocean')
 const boot=byId('boot')
@@ -34,6 +36,7 @@ function dive(){
   const pilot=new Pilot()
   const survey=new Survey()
   const tide=survey.tide
+  const slip=survey.streams
   const photos=new Photographs()
   const ui=new Instruments()
   const sound=new Hydrophone()
@@ -46,6 +49,8 @@ function dive(){
   const wildlife=new Wildlife(sea,terrain.floor)
   const research=survey.research
   const encounter=fieldwork(sea,research)
+  const rapids=new SlipstreamView(sea,sub)
+  const before=pilot.position.clone()
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   let quality: Quality=sea.software?'low':navigator.maxTouchPoints?'balanced':'high'
   let limited=false, still=true, paused=false, lost=false, night=false
@@ -235,6 +240,38 @@ function dive(){
       survey.prism?'Saved to album':survey.perfect+' / '+PRISM_GOAL+' three-star portraits for Prism'
     ui.show(subjects[id].name+'  '+stars(score),photos.isTemporary(key)?'Image available this session only':progress,3)
   }
+  function ride(event:StreamEvent,unlocked:boolean) {
+    const {result}=slip, id=slip.active??result!.id
+    const {name,rings}=streams[id], last=event==='finish'
+    if(event!=='lost') {
+      const good=slip.caught.at(-1)!
+      rapids.pass(rings[slip.caught.length-1],good,last||event==='start')
+      if(good)sound.ring(streamNote(id,slip.chain))
+      else sound.missed()
+    }
+    if(event==='start')ui.show(name,slip.best[id]?.echo.length?'Race the echo of your best run.':'Follow the rings. The current does the rest.',2.6)
+    else if(event==='lost') {
+      if(result!.rings>2)ui.show('Out of the current','Swim back through the gate to try again.',2.8)
+    } else if(last) {
+      const {stars:earned,rings:caught,lead}=result!
+      const pace=lead===undefined?'':' · '+Math.abs(lead).toFixed(1)+' s '+(lead<0?'behind':'ahead of')+' your echo'
+      ui.show(name+'  '+stars(earned),caught+' / '+rings.length+' rings'+pace+(!unlocked&&slip.comet?' · Comet hull unlocked':''),6)
+      sound.finale(id,earned)
+      save()
+    }
+  }
+  function startRun(id:StreamId) {
+    tide.course=null
+    research.stop()
+    lens(false)
+    slip.stop()
+    slip.course=id
+    launch(id,pilot)
+    sub.reveal=0
+    still=false
+    save()
+    ui.show(streams[id].name,'Swim through the gate to catch the current.',2.4)
+  }
   function photo(){
     renderPhoto()
     canvas.toBlob(blob=>{
@@ -267,11 +304,13 @@ function dive(){
     onPause:pause, onChange:save, limited:()=>limited,
     photographs:photos,observe,
     canFocus:id=>focusTargets(pilot.position,contacts(),terrain.floor).some(t=>t.id===id),
-    helm:()=>{research.stop();tide.course=null;lens(false)},
+    helm:()=>{research.stop();tide.course=null;slip.stop();lens(false)},
+    run:startRun,
     planDive:(phase,ground)=>{
       if(phase!==tide.phase)tide.choose(phase,pilot.position)
       if(ground) {
         research.stop()
+        slip.stop()
         lens(false)
         pilot.releaseLine()
         pilot.face()
@@ -286,6 +325,7 @@ function dive(){
     },
     study:id=>{
       tide.course=null
+      slip.stop()
       lens(false)
       pilot.releaseLine()
       pilot.face()
@@ -300,6 +340,7 @@ function dive(){
     },
     photoDive:()=>{
       tide.course=null
+      slip.stop()
       research.stop()
       lens(false)
       pilot.home()
@@ -323,6 +364,7 @@ function dive(){
     },
     teleport:()=>{
       tide.course=null
+      slip.stop()
       research.stop()
       lens(false)
       pilot.home()
@@ -342,6 +384,7 @@ function dive(){
     },
     reset:erase=>{
       tide.course=null
+      slip.stop()
       tide.glide=false
       research.stop()
       lens(false)
@@ -372,7 +415,7 @@ function dive(){
 
   function action(command:Action) {
     switch(command) {
-      case 'map':case 'help':case 'pause':case 'log':case 'album':case 'research':case 'tides':
+      case 'map':case 'help':case 'pause':case 'log':case 'album':case 'research':case 'tides':case 'streams':
         ui.root.hidden=false
         panels.toggle(command==='log'&&sub.lens?'album':command)
         break
@@ -397,6 +440,7 @@ function dive(){
           else observe(watch,true)
           break
         }
+        if(slip.again) {startRun(slip.again);break}
         if(!point) {ui.show('Choose a destination on the dive chart');break}
         still=false
         sub.watch()
@@ -464,11 +508,19 @@ function dive(){
     const steps=Math.ceil(delta*90)
     let impact=0
     const glide=tide.glide&&!sub.lens&&!sub.watching&&!still
+    before.copy(pilot.position)
+    slip.carry(pilot,delta,sub.lens||sub.watching)
     for(let i=0;i<steps;i++) impact=Math.max(impact,pilot.step(input,delta/steps,terrain.floor,tide.water,glide))
     if(impact>2.65**2 && time-lastBump>.8) {
       sound.contact(Math.sqrt(impact))
       lastBump=time
     }
+    const open=!still&&!sub.lens&&!sub.watching&&!research.active&&!pilot.cableStop
+    const comet=slip.comet
+    const passage=slip.step(delta,before,pilot,open)
+    if(passage)ride(passage,comet)
+    const gate=open&&delta&&!ui.busy?slip.hail(pilot):undefined
+    if(gate)ui.show('Slipstream · '+streams[gate].name,'Swim through the ring to ride the current.',3.4)
     const event=survey.step(delta)
     if(event) {
       const photoId=event.room?.id??event.site
@@ -491,6 +543,7 @@ function dive(){
     sea.uniforms.night.value=clamp(sea.uniforms.night.value+(night?1:-1)*delta*.78)
     sub.update(sea,pilot,terrain.floor,delta,time,still)
     if(sub.cockpit)sub.cockpit.root.visible=sub.inCabin&&!ui.root.hidden
+    rapids.update(slip,pilot,sub,sea.camera.position,delta,time)
     wildlife.update(time,tide)
     const nearby=wildlife.deep.find(s=>s.position.distanceToSquared(pilot.position)<34**2)
     if(nearby && !lastContact)sound.beacon()
@@ -508,6 +561,10 @@ function dive(){
     if(sub.lens && frame) {
       const p=frame.subject.position
       target.set(p.x,p.y,p.z,Math.min(2.2,.26*frame.range))
+    } else if(slip.next) {
+      // Ease the clearing in the kelp from one ring to the next.
+      const {x,y,z}=slip.next.position, k=target.w?1-Math.exp(-8*delta):1
+      target.set(mix(target.x,x,k),mix(target.y,y,k),mix(target.z,z,k),RING_RADIUS*1.15)
     } else target.w=0
     if(research.stage!==stage) {
       sound.beacon()
@@ -518,7 +575,7 @@ function dive(){
     plankton.update(sea,sub,pilot.drive,delta,time,tide)
     const call=!research.active&&!tide.course&&survey.trackingCall?wildlife.sightings.find(s=>s.id==='aster')?.position:undefined
     const whale=wildlife.sightings.some(s=>s.id==='whale'&&s.position.distanceToSquared(pilot.position)<52**2)
-    sound.update(pilot.speed,-pilot.position.y,-pilot.velocity.y,whale,sea.uniforms.night.value,call?{
+    sound.update(pilot.speed,-pilot.position.y,-pilot.velocity.y,whale,sea.uniforms.night.value,pilot.rush,call?{
       pan:Math.sin(bearing(pilot.position,call)-sub.viewHeading),
       distance:pilot.position.distanceTo(call)
     }:undefined)

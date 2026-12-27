@@ -538,6 +538,42 @@ html:not(.controller) #hud .pad, html.controller #hud .keys { display:none; }
   #hud.lens #study { top:7px; }
   #hud.lens.studying #toast { top:46px; }
 }
+#run {
+  position:absolute; left:50%; translate:-50% 0; top:calc(var(--top) + 58px);
+  display:grid; justify-items:center; gap:7px; max-width:min(82vw,520px);
+}
+#run b { font-size:14px; font-weight:600; letter-spacing:.02em; }
+#run span { display:flex; align-items:center; gap:clamp(2px,.35vw,5px); height:14px; }
+#run i {
+  width:clamp(6px,.62vw,10px); aspect-ratio:1; border-radius:50%; box-sizing:border-box;
+  border:1.5px solid #c9f6ff8f; background:#00182c66;
+}
+#run .caught { background:var(--aqua); border-color:var(--aqua); }
+#run .missed { border-color:#9fb6d040; scale:.7; }
+#run .next { border-color:var(--gold); scale:1.45; box-shadow:0 0 9px #ffcf56a8; }
+#run .caught.fresh { animation:pip .45s ease-out; }
+@keyframes pip { 0% { scale:2.3; background:white; } }
+#hud.running #toast { top:calc(var(--top) + 112px); }
+#hud.lens #run { display:none; }
+@media (max-width:760px) {
+  #run { top:121px; gap:4px; }
+  #run b { font-size:12px; }
+  #hud.running #toast { top:162px; }
+}
+@media (max-width:640px) and (orientation:portrait) {
+  #hud.running #tide { display:none; }
+  #run { top:calc(var(--top) + 94px); }
+  #hud.running #compass { top:calc(var(--top) + 50px) !important; }
+  #hud.running #toast { top:calc(var(--top) + 134px) !important; }
+}
+@media (max-height:590px) and (orientation:landscape) {
+  #run { top:52px; gap:3px; }
+  #run b { display:none; }
+  #hud.running #toast { top:70px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #run .caught.fresh { animation:none; }
+}
 @media (max-width:680px) and (orientation:landscape) {
   #hud.lens.studying .tools [data-action=lens] { display:none; }
   #hud.lens.studying #study-cue { font-size:12px; }
