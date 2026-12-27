@@ -156,7 +156,7 @@ If motion is choppy, lower **Graphics** in the pause menu. Software WebGL render
 
 ## Checks
 
-`npm test` runs the simulation tests without a browser. Browser checks use Playwright with its installed Chromium or `/usr/bin/chromium`. Set `CHROMIUM` to choose another Chromium executable. Tests use software rendering when no display is available or when `SOFTWARE=1` is set.
+`npm test` runs the simulation tests without a browser. Browser checks use Playwright with its installed Chromium or `/usr/bin/chromium`. Set `CHROMIUM` to choose another Chromium executable. Tests use software rendering when no display is available or when `SOFTWARE=1` is set. `GPU=vulkan` renders on the graphics card without a display. It works best with Playwright's headless shell as `CHROMIUM`, except for the pointer grab check.
 
 | Command | Coverage |
 | --- | --- |
